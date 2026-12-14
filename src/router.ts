@@ -35,6 +35,53 @@ const routes = [
     path: '/imaging/location', 
     redirect: '/imaging/map'
   },
+  {
+    path: '/agri',
+    redirect: '/agri/overview',
+    meta: { requiresAuth: true }
+  },
+  {
+    path: '/agri/overview',
+    name: 'AgriOverview',
+    component: () => import('./views/agri/OverviewView.vue'),
+    meta: { requiresAuth: true }
+  },
+  {
+    path: '/agri/trials',
+    name: 'AgriTrials',
+    component: () => import('./views/agri/TrialsView.vue'),
+    meta: { requiresAuth: true }
+  },
+  {
+    path: '/agri/trials/:trialId',
+    name: 'AgriWorkbench',
+    component: () => import('./views/agri/WorkbenchView.vue'),
+    meta: { requiresAuth: true }
+  },
+  {
+    path: '/agri/weather',
+    name: 'AgriWeather',
+    component: () => import('./views/agri/WeatherView.vue'),
+    meta: { requiresAuth: true }
+  },
+  {
+    path: '/agri/soil',
+    name: 'AgriSoil',
+    component: () => import('./views/agri/SoilView.vue'),
+    meta: { requiresAuth: true }
+  },
+  {
+    path: '/agri/geo',
+    name: 'AgriGeo',
+    component: () => import('./views/agri/GeoView.vue'),
+    meta: { requiresAuth: true }
+  },
+  {
+    path: '/agri/germplasm',
+    name: 'AgriGermplasm',
+    component: () => import('./views/agri/GermplasmView.vue'),
+    meta: { requiresAuth: true }
+  },
   { path: '/:pathMatch(.*)*', redirect: '/chat' },
 ]
 

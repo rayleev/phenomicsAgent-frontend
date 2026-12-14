@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>农业数据服务 · 界面原型预览</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌱</text></svg>" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-icon">农</div>
+        <div>
+          <div class="brand-name">表型智能体</div>
+          <div class="brand-sub">AGRI DATA · PROTOTYPE</div>
+        </div>
+      </div>
+
+      <div class="side-section">现有功能</div>
+      <nav class="menu">
+        <div class="menu-item disabled"><span class="ico">🛰</span><span>无人机影像服务</span></div>
+      </nav>
+
+      <div class="side-section">农业数据服务 · Mock</div>
+      <nav class="menu" id="nav">
+        <a class="menu-item" href="#/overview" data-page="overview"><span class="ico">📊</span><span>数据总览</span></a>
+        <a class="menu-item" href="#/trials" data-page="trials"><span class="ico">🌱</span><span>试验管理</span></a>
+        <a class="menu-item" href="#/weather" data-page="weather"><span class="ico">🌦</span><span>气象与环境</span></a>
+        <a class="menu-item" href="#/soil" data-page="soil"><span class="ico">🧪</span><span>土壤数据</span></a>
+        <a class="menu-item" href="#/geo" data-page="geo"><span class="ico">🗺</span><span>地理与影像</span></a>
+        <a class="menu-item" href="#/germplasm" data-page="germplasm"><span class="ico">🧬</span><span>种质资源</span></a>
+      </nav>
+
+      <div class="side-spacer"></div>
+      <div class="side-foot">
+        <div><span class="dot-live"></span>界面原型 · 数据为本地 Mock</div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="topbar-title" id="page-title">数据总览</div>
+        <div class="crumb" id="crumb">农业数据服务 / 数据总览</div>
+        <span class="pill ok">● 只读 · Mock</span>
+      </header>
+      <div class="view" id="view"></div>
+    </main>
+  </div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

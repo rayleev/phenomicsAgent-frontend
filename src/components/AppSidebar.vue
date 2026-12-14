@@ -63,6 +63,30 @@
           </router-link>
         </div>
       </div>
+      <div class="menu-group">
+        <div
+          class="menu-item"
+          :class="{ active: route.path.startsWith('/agri') }"
+          @click="toggleGroup('agri')"
+        >
+          <span class="menu-icon">🌾</span>
+          <span class="menu-label">农业数据服务</span>
+          <span class="menu-arrow" v-if="expandedGroups.agri">▼</span>
+          <span class="menu-arrow" v-else>▶</span>
+        </div>
+        <div class="menu-subgroup" v-if="expandedGroups.agri">
+          <router-link
+            v-for="item in agriItems"
+            :key="item.to"
+            :to="item.to"
+            class="menu-sub-item"
+            :class="{ active: isAgriActive(item) }"
+            @click="$emit('close-mobile')"
+          >
+            <span class="menu-text">{{ item.label }}</span>
+          </router-link>
+        </div>
+      </div>
     </div>
 
     <!-- Session list (only on 知识库问答) -->
@@ -141,8 +165,21 @@ defineEmits<{
 }>()
 
 const route = useRoute()
-const expandedGroups = ref<Record<string, boolean>>({ imaging: true })
+const expandedGroups = ref<Record<string, boolean>>({ imaging: true, agri: true })
 const router = useRouter()
+
+const agriItems = [
+  { to: '/agri/overview', label: '数据总览', match: '/agri/overview' },
+  { to: '/agri/trials', label: '试验管理', match: '/agri/trials' },
+  { to: '/agri/weather', label: '气象与环境', match: '/agri/weather' },
+  { to: '/agri/soil', label: '土壤数据', match: '/agri/soil' },
+  { to: '/agri/geo', label: '地理与影像', match: '/agri/geo' },
+  { to: '/agri/germplasm', label: '种质资源', match: '/agri/germplasm' },
+]
+
+function isAgriActive(item: { to: string; match: string }) {
+  return route.path === item.to || route.path.startsWith(item.match + '/')
+}
 
 function toggleGroup(group: string) {
   expandedGroups.value[group] = !expandedGroups.value[group]
