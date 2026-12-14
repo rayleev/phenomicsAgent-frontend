@@ -4,7 +4,7 @@ import RegisterView from './views/RegisterView.vue'
 import ChatView from './views/ChatView.vue'
 
 const routes = [
-  { path: '/', redirect: '/chat' },
+  { path: '/', redirect: '/agri/welcome' },
   { path: '/login', name: 'Login', component: LoginView },
   { path: '/register', name: 'Register', component: RegisterView },
   { path: '/chat', name: 'Chat', component: ChatView, meta: { requiresAuth: true } },
@@ -37,7 +37,13 @@ const routes = [
   },
   {
     path: '/agri',
-    redirect: '/agri/overview',
+    redirect: '/agri/welcome',
+    meta: { requiresAuth: true }
+  },
+  {
+    path: '/agri/welcome',
+    name: 'AgriWelcome',
+    component: () => import('./views/agri/WelcomeView.vue'),
     meta: { requiresAuth: true }
   },
   {
@@ -82,7 +88,7 @@ const routes = [
     component: () => import('./views/agri/GermplasmView.vue'),
     meta: { requiresAuth: true }
   },
-  { path: '/:pathMatch(.*)*', redirect: '/chat' },
+  { path: '/:pathMatch(.*)*', redirect: '/agri/welcome' },
 ]
 
 const router = createRouter({
@@ -96,7 +102,7 @@ router.beforeEach((to, _from, next) => {
   if (to.meta.requiresAuth && !token) {
     next('/login')
   } else if ((to.name === 'Login' || to.name === 'Register') && token) {
-    next('/chat')
+    next('/agri/welcome')
   } else {
     next()
   }

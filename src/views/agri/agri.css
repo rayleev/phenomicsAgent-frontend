@@ -364,12 +364,14 @@ table.ag-data tr.selected td { background: var(--celadon-pale); }
   font-family: var(--mono); font-size: 10px; color: #2f3b2a; letter-spacing: .3px;
   background: rgba(252, 249, 244, .84); border: 1px solid rgba(226, 218, 201, .9);
   border-radius: 5px; padding: 3px 7px;
+  pointer-events: none;
 }
 .ag-ortho-compass {
   position: absolute; left: 12px; bottom: 34px; width: 24px; height: 24px;
   border-radius: 50%; display: grid; place-items: center;
   background: rgba(252, 249, 244, .84); border: 1px solid rgba(226, 218, 201, .9);
   font-family: var(--mono); font-size: 10px; color: #3f6448;
+  pointer-events: none;
 }
 .ag-ortho-compass::before {
   content: ''; position: absolute; top: -7px;
@@ -385,6 +387,7 @@ table.ag-data tr.selected td { background: var(--celadon-pale); }
   display: flex; align-items: center; gap: 6px;
   font-family: var(--mono); font-size: 9px; color: #2f3b2a;
   background: rgba(252, 249, 244, .84); border-radius: 4px; padding: 2px 6px;
+  pointer-events: none;
 }
 .ag-ortho-scale span {
   width: 44px; height: 5px;

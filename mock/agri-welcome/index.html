@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>农业数据服务 · 欢迎页（Mock）</title>
+<style>
+  :root {
+    --paper: #faf7f0; --rice: #f4efe4; --ink: #23281f; --ink-light: #4a5142;
+    --ink-muted: #7a8070; --faint: #a3a795; --border: #e2dac9; --border-light: #ece5d6;
+    --celadon: #6f9a78; --celadon-pale: #e8f0e6; --celadon-dim: #b9cfb8;
+    --display: "Noto Serif SC", Georgia, serif;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+    --body: "Inter", "PingFang SC", sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--paper); color: var(--ink); font-family: var(--body); font-size: 14px; }
+  .shell { display: flex; min-height: 100vh; }
+  /* 侧栏 */
+  .side { width: 240px; flex-shrink: 0; background: var(--paper); border-right: 1px solid var(--border); display: flex; flex-direction: column; padding-bottom: 14px; }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 16px 14px; border-bottom: 1px solid var(--border-light); }
+  .brand i { width: 36px; height: 36px; border-radius: 10px; background: var(--celadon); color: #fff; font-style: normal; font-family: var(--display); font-weight: 700; display: grid; place-items: center; font-size: 18px; }
+  .brand b { font-family: var(--display); font-size: 15px; }
+  .menu { padding: 12px 8px; display: flex; flex-direction: column; gap: 2px; }
+  .mi { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 10px; color: var(--ink-muted); font-size: 14px; }
+  .mi .ico { width: 20px; text-align: center; }
+  .mi.active { background: var(--celadon-pale); color: var(--celadon); font-weight: 600; }
+  .sub { padding-left: 32px; display: flex; flex-direction: column; gap: 2px; }
+  .si { padding: 8px 12px; border-radius: 8px; color: var(--ink-muted); font-size: 13px; }
+  .si.on { background: var(--celadon-pale); color: var(--celadon); font-weight: 600; }
+  .side .foot { margin-top: auto; padding: 10px 14px; color: var(--faint); font-size: 11px; }
+  /* 主区 */
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .topbar { height: 44px; border-bottom: 1px solid var(--border-light); display: flex; align-items: center; justify-content: space-between; padding: 0 24px; font-size: 12px; color: var(--ink-muted); }
+  .topbar b { color: var(--ink); font-weight: 600; }
+  .pill { border: 1px solid var(--celadon-dim); background: var(--celadon-pale); color: var(--celadon); border-radius: 999px; padding: 3px 10px; font-size: 11px; }
+  .page { padding: 30px 32px 60px; display: flex; flex-direction: column; gap: 22px; max-width: 1080px; width: 100%; margin: 0 auto; }
+  /* Hero */
+  .hero {
+    position: relative; overflow: hidden; border-radius: 18px; border: 1px solid var(--border-light);
+    background: linear-gradient(120deg, #f3f6ec 0%, #eef2e3 55%, #e9efe0 100%);
+    padding: 40px 44px; box-shadow: 0 10px 30px rgba(60, 70, 40, .07);
+  }
+  .hero::after {
+    content: ""; position: absolute; right: -90px; top: -110px; width: 380px; height: 380px; border-radius: 50%;
+    background: radial-gradient(circle at 40% 40%, rgba(111, 154, 120, .22), rgba(111, 154, 120, 0) 62%);
+  }
+  .hero-copy { position: relative; z-index: 1; }
+  .eyebrow { font-family: var(--mono); font-size: 11px; letter-spacing: 1.4px; color: var(--celadon); text-transform: uppercase; margin-bottom: 12px; }
+  .hero h1 { font-family: var(--display); font-size: 32px; line-height: 1.3; font-weight: 700; letter-spacing: .3px; }
+  .hero h1 span { color: var(--celadon); }
+  .hero p { margin-top: 12px; color: var(--ink-light); font-size: 13px; line-height: 1.85; max-width: 520px; }
+  .cta { display: flex; gap: 10px; margin-top: 22px; }
+  .btn { border: 1px solid var(--border); background: var(--paper); color: var(--ink-light); border-radius: 9px; padding: 10px 18px; font-size: 13px; font-family: var(--body); cursor: pointer; }
+  .btn.primary { background: var(--celadon); border-color: var(--celadon); color: #fff; font-weight: 600; box-shadow: 0 4px 12px rgba(111, 154, 120, .28); }
+  .btn:hover { transform: translateY(-1px); }
+  /* 快捷入口 */
+  .sec-head { display: flex; align-items: baseline; gap: 10px; }
+  .sec-head h2 { font-family: var(--display); font-size: 16px; font-weight: 700; }
+  .sec-head span { font-size: 11px; color: var(--faint); }
+  .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .entry { background: #fff; border: 1px solid var(--border-light); border-radius: 13px; padding: 16px 17px; cursor: pointer; transition: .16s; }
+  .entry:hover { border-color: var(--celadon-dim); box-shadow: 0 8px 20px rgba(60, 70, 40, .07); transform: translateY(-2px); }
+  .entry .e-ico { width: 34px; height: 34px; border-radius: 10px; background: var(--rice); display: grid; place-items: center; font-size: 17px; }
+  .entry h3 { font-family: var(--display); font-size: 14px; margin-top: 11px; }
+  .entry p { font-size: 11.5px; color: var(--ink-muted); line-height: 1.7; margin-top: 5px; }
+  .entry .go { font-size: 11px; color: var(--celadon); margin-top: 10px; font-weight: 600; }
+  .foot-note { font-size: 10.5px; color: var(--faint); text-align: center; line-height: 1.8; }
+  @media (max-width: 1000px) {
+    .side { display: none; }
+    .grid { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side">
+    <div class="brand"><i>农</i><b>表型智能体</b></div>
+    <div class="menu">
+      <div class="mi"><span class="ico">🛰</span>无人机影像服务<span style="margin-left:auto;font-size:10px">▼</span></div>
+      <div class="sub">
+        <div class="si">试验田管理</div>
+        <div class="si">地块时空管理</div>
+        <div class="si">卫星地图</div>
+      </div>
+      <div class="mi active"><span class="ico">🌾</span>农业数据服务<span style="margin-left:auto;font-size:10px">▼</span></div>
+      <div class="sub">
+        <div class="si">数据总览</div>
+        <div class="si">试验管理</div>
+        <div class="si">气象与环境</div>
+        <div class="si">土壤数据</div>
+        <div class="si">地理与影像</div>
+        <div class="si">种质资源</div>
+      </div>
+    </div>
+    <div class="foot">只读数据 · v1</div>
+  </aside>
+
+  <div class="main">
+    <div class="topbar">
+      <span>农业数据服务</span>
+      <span class="pill">● 只读数据</span>
+    </div>
+
+    <div class="page">
+      <section class="hero">
+        <div class="hero-copy">
+          <div class="eyebrow">Agricultural Data Service</div>
+          <h1>欢迎使用<span>农业数据服务</span></h1>
+          <p>把试验、小区、气象、土壤、种质与地理影像串成一条研究线索：在影像底图上点击小区查看档案，拖动时间轴观察同一地块随生育期的变化。</p>
+          <div class="cta">
+            <button class="btn primary">进入试验管理 →</button>
+            <button class="btn">查看数据总览</button>
+          </div>
+        </div>
+      </section>
+
+      <div class="sec-head"><h2>快捷入口</h2><span>按研究环节进入对应数据视图</span></div>
+      <section class="grid">
+        <div class="entry"><div class="e-ico">🧪</div><h3>试验管理与工作台</h3><p>按项目查看试验，进入影像叠加工作台，点击小区查看全维度档案。</p><div class="go">进入试验管理 →</div></div>
+        <div class="entry"><div class="e-ico">🌤</div><h3>气象与环境</h3><p>试验期逐日气温、降水与湿度序列，作为抗旱分析的环境背景。</p><div class="go">查看气象数据 →</div></div>
+        <div class="entry"><div class="e-ico">🪨</div><h3>土壤数据</h3><p>小区土壤类型分类、覆盖土纲与属性指标，支持按土纲逐级查看。</p><div class="go">查看土壤数据 →</div></div>
+        <div class="entry"><div class="e-ico">🗺</div><h3>地理与影像</h3><p>行政区位、农业生态区与作物种植区划参考图层。</p><div class="go">查看地理影像 →</div></div>
+        <div class="entry"><div class="e-ico">🌱</div><h3>种质资源</h3><p>国家级种质资源库检索，按作物与名称/编号精确定位。</p><div class="go">查看种质资源 →</div></div>
+        <div class="entry"><div class="e-ico">📊</div><h3>数据总览</h3><p>关键指标、试验清单与土壤构成一屏总览。</p><div class="go">查看数据总览 →</div></div>
+      </section>
+
+      <div class="foot-note">
+        卷叶评分为 RGB 模型预测值；生物量与含水量为基于历史实测训练的模型预测值；气象为再分析数据汇总。<br />
+        Mock 预览 · 欢迎页不占侧栏独立入口，点击「农业数据服务」分组即回到本页
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

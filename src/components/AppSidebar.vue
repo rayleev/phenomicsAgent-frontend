@@ -14,17 +14,8 @@
       </button>
     </div>
 
-    <!-- Menu: 知识库问答 / 无人机影像服务 -->
+    <!-- Menu: 无人机影像服务 / 农业数据服务（知识库问答入口已隐藏） -->
     <div class="sidebar-menu">
-      <router-link
-        to="/chat"
-        class="menu-item"
-        :class="{ active: route.name === 'Chat' }"
-        @click="$emit('close-mobile')"
-      >
-        <span class="menu-icon">💬</span>
-        <span class="menu-label">知识库问答</span>
-      </router-link>
       <div class="menu-group">
         <div
           class="menu-item"
@@ -67,12 +58,11 @@
         <div
           class="menu-item"
           :class="{ active: route.path.startsWith('/agri') }"
-          @click="toggleGroup('agri')"
+          @click="goAgriHome"
         >
           <span class="menu-icon">🌾</span>
           <span class="menu-label">农业数据服务</span>
-          <span class="menu-arrow" v-if="expandedGroups.agri">▼</span>
-          <span class="menu-arrow" v-else>▶</span>
+          <span class="menu-arrow" @click.stop="toggleGroup('agri')">{{ expandedGroups.agri ? '▼' : '▶' }}</span>
         </div>
         <div class="menu-subgroup" v-if="expandedGroups.agri">
           <router-link
@@ -149,7 +139,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useChat } from '../composables/useChat'
 import { useAuth } from '../composables/useAuth'
@@ -183,6 +173,12 @@ function isAgriActive(item: { to: string; match: string }) {
 
 function toggleGroup(group: string) {
   expandedGroups.value[group] = !expandedGroups.value[group]
+}
+
+// 欢迎页不占独立菜单项，点击分组标题回到欢迎页
+function goAgriHome() {
+  expandedGroups.value.agri = true
+  router.push('/agri/welcome')
 }
 const { conversations, currentConvId, loadConversations, deleteConversation, selectConversation, newConversation } = useChat()
 const { user, logout, authHeaders } = useAuth()
@@ -261,8 +257,16 @@ function cancelRename() {
   renameTitle.value = ''
 }
 
+// 知识库问答入口已隐藏，仅在进入该路由时再拉取会话列表
+watch(
+  () => route.name,
+  (name) => {
+    if (name === 'Chat') loadConversations()
+  },
+  { immediate: true }
+)
+
 onMounted(() => {
-  loadConversations()
   document.addEventListener('click', onUserMenuDocClick)
   document.addEventListener('keydown', onUserMenuDocClickKey)
 })

@@ -143,6 +143,7 @@
                       font-family="monospace"
                       font-size="10"
                       fill="#6f7a63"
+                      pointer-events="none"
                     >
                       {{ b.text }}
                     </text>
@@ -545,11 +546,45 @@ const layout = computed(() => {
   const mx = 111320 * Math.cos((lat0 * Math.PI) / 180)
   const my = 110540
 
-  const raw = plots.map((p) => ({ p, x: p.lat * my, y: -p.lon * mx }))
-  const minX = Math.min(...raw.map((r) => r.x))
-  const maxX = Math.max(...raw.map((r) => r.x))
-  const minY = Math.min(...raw.map((r) => r.y))
-  const maxY = Math.max(...raw.map((r) => r.y))
+  const blocks = new Map<string, Plot[]>()
+  plots.forEach((p) => {
+    const key = p.block || '—'
+    blocks.set(key, [...(blocks.get(key) || []), p])
+  })
+
+  // 相邻小区的经纬度只差几厘米（定位抖动），直接取中位差会退化成抖动值；
+  // 先按 0.5 m 聚类还原真实网格线，再取平均格距作为小区尺寸。
+  function axisStep(values: number[], tol: number) {
+    const uniq = [...new Set(values.map((v) => +v.toFixed(7)))].sort((a, b) => a - b)
+    const groups: number[][] = []
+    for (const v of uniq) {
+      const last = groups[groups.length - 1]
+      if (last && v - last[last.length - 1] < tol) last.push(v)
+      else groups.push([v])
+    }
+    const centers = groups.map((g) => g.reduce((a, b) => a + b, 0) / g.length)
+    return centers.length > 1
+      ? (centers[centers.length - 1] - centers[0]) / (centers.length - 1)
+      : 0
+  }
+
+  // 0.92 给相邻小区留出可见间隔
+  const dims = new Map<string, { w: number; h: number }>()
+  blocks.forEach((list, key) => {
+    const wM = (axisStep(list.map((p) => p.lat), 5e-6) * my || 3) * 0.92
+    const hM = (axisStep(list.map((p) => p.lon), 5e-6) * mx || 3) * 0.92
+    dims.set(key, { w: wM, h: hM })
+  })
+
+  const raw = plots.map((p) => {
+    const d = dims.get(p.block || '—') || { w: 3, h: 3 }
+    return { p, x: p.lat * my, y: -p.lon * mx, w: d.w, h: d.h }
+  })
+
+  const minX = Math.min(...raw.map((r) => r.x - r.w / 2))
+  const maxX = Math.max(...raw.map((r) => r.x + r.w / 2))
+  const minY = Math.min(...raw.map((r) => r.y - r.h / 2))
+  const maxY = Math.max(...raw.map((r) => r.y + r.h / 2))
   const spanX = Math.max(1e-6, maxX - minX)
   const spanY = Math.max(1e-6, maxY - minY)
   const scale = Math.min((W - L - R) / spanX, (H - T - B) / spanY)
@@ -560,38 +595,15 @@ const layout = computed(() => {
     offY + (y - minY) * scale,
   ]
 
-  const blocks = new Map<string, Plot[]>()
-  plots.forEach((p) => {
-    const key = p.block || '—'
-    blocks.set(key, [...(blocks.get(key) || []), p])
-  })
-
-  const median = (arr: number[]) => {
-    const diffs = arr
-      .slice(1)
-      .map((v, i) => v - arr[i])
-      .filter((v) => v > 1e-9)
-      .sort((a, b) => a - b)
-    return diffs.length ? diffs[Math.floor(diffs.length / 2)] : 0
-  }
-
-  const dims = new Map<string, { w: number; h: number }>()
-  blocks.forEach((list, key) => {
-    const lats = [...new Set(list.map((p) => +p.lat.toFixed(6)))].sort((a, b) => a - b)
-    const lons = [...new Set(list.map((p) => +p.lon.toFixed(6)))].sort((a, b) => a - b)
-    const wM = median(lats) * my || 3
-    const hM = median(lons) * mx || 3
-    dims.set(key, { w: wM * scale, h: hM * scale })
-  })
-
-  const shapes = raw.map(({ p, x, y }, index) => {
+  const shapes = raw.map(({ p, x, y, w, h }, index) => {
     const [cx, cy] = proj(x, y)
-    const d = dims.get(p.block || '—') || { w: 40, h: 40 }
+    const dw = w * scale
+    const dh = h * scale
     const points = [
-      `${cx - d.w / 2},${cy - d.h / 2}`,
-      `${cx + d.w / 2},${cy - d.h / 2}`,
-      `${cx + d.w / 2},${cy + d.h / 2}`,
-      `${cx - d.w / 2},${cy + d.h / 2}`,
+      `${cx - dw / 2},${cy - dh / 2}`,
+      `${cx + dw / 2},${cy - dh / 2}`,
+      `${cx + dw / 2},${cy + dh / 2}`,
+      `${cx - dw / 2},${cy + dh / 2}`,
     ].join(' ')
     return {
       plot: p,
@@ -599,7 +611,7 @@ const layout = computed(() => {
       points,
       labelX: cx,
       labelY: cy + 3,
-      showLabel: d.w > 24 && d.h > 14,
+      showLabel: dw > 24 && dh > 14,
       code: p.code.replace(/^[A-Za-z]+/, ''),
     }
   })
@@ -618,9 +630,9 @@ const layout = computed(() => {
 })
 
 /* ── 缩放 / 平移交互 ── */
-const orthoTransform = computed(
-  () => `translate(${orthoX.value}px, ${orthoY.value}px) scale(${orthoScale.value})`
-)
+const orthoTransform = computed(() => ({
+  transform: `translate(${orthoX.value}px, ${orthoY.value}px) scale(${orthoScale.value})`,
+}))
 
 function clampPan() {
   const el = orthoEl.value

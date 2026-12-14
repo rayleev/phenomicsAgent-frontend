@@ -188,7 +188,14 @@ export interface SoilPropertyMeta {
 
 /* ── 性状定义 ───────────────────────────────────────────── */
 
-export type TraitKey = 'leafRoll' | 'biomass' | 'water' | 'agb'
+export type TraitKey =
+  | 'leafRoll'
+  | 'biomass'
+  | 'agb'
+  | 'density'
+  | 'water'
+  | 'waterArea'
+  | 'waterTotal'
 
 export interface TraitMeta {
   key: TraitKey
@@ -201,8 +208,11 @@ export interface TraitMeta {
 export const AGRI_TRAITS: TraitMeta[] = [
   { key: 'leafRoll', name: '卷叶评分', unit: '级', color: '#88b893', note: 'RGB 模型预测' },
   { key: 'biomass', name: '总生物量', unit: 'g/plot', color: '#c99a62', note: '模型预测' },
-  { key: 'water', name: '含水量', unit: '%', color: '#6f8fb0', note: '模型预测' },
   { key: 'agb', name: '地上生物量', unit: 'g/m²', color: '#b08bb8', note: '模型预测' },
+  { key: 'density', name: '生物量密度', unit: 'kg/m³', color: '#9c7c4d', note: '模型预测' },
+  { key: 'water', name: '含水量', unit: '%', color: '#6f8fb0', note: '模型预测' },
+  { key: 'waterArea', name: '单位面积含水量', unit: 'g/m²', color: '#5b9aa9', note: '模型预测' },
+  { key: 'waterTotal', name: '总含水量', unit: 'g', color: '#7386bd', note: '模型预测' },
 ]
 
 export interface Plot {
@@ -238,10 +248,16 @@ function traitKeyOf(obs: Observation): TraitKey | null {
   switch (md.trait_code) {
     case 'TOTAL_BIOMASS':
       return 'biomass'
-    case 'WATER_CONTENT':
-      return 'water'
     case 'ABOVEGROUND_BIOMASS':
       return 'agb'
+    case 'BIOMASS_DENSITY':
+      return 'density'
+    case 'WATER_CONTENT':
+      return 'water'
+    case 'WATER_CONTENT_PER_AREA':
+      return 'waterArea'
+    case 'TOTAL_WATER_CONTENT':
+      return 'waterTotal'
     default:
       break
   }
@@ -267,7 +283,15 @@ async function loadStudyDataset(studyId: string): Promise<StudyDataset> {
     new Set(units.map((u) => Number(u.observationUnitPosition?.positionCoordinateY) || 0))
   ).sort((a, b) => a - b)
 
-  const emptySeries = (): Plot['series'] => ({ leafRoll: {}, biomass: {}, water: {}, agb: {} })
+  const emptySeries = (): Plot['series'] => ({
+    leafRoll: {},
+    biomass: {},
+    agb: {},
+    density: {},
+    water: {},
+    waterArea: {},
+    waterTotal: {},
+  })
 
   const plots: Plot[] = units
     .map((u) => {

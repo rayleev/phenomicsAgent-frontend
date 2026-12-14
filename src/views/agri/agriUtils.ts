@@ -51,6 +51,12 @@ export function traitColor(value: number, key: TraitKey, min: number, max: numbe
       return lerpColor('#e3eef5', '#6f8fb0', t)
     case 'agb':
       return lerpColor('#f0e7f2', '#8f6b98', t)
+    case 'density':
+      return lerpColor('#f1ece0', '#9c7c4d', t)
+    case 'waterArea':
+      return lerpColor('#e6f1f0', '#5b9aa9', t)
+    case 'waterTotal':
+      return lerpColor('#e9edf6', '#7386bd', t)
     default:
       return lerpColor('#e5f0e3', '#6fa37a', t)
   }
