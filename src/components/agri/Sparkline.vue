@@ -3,6 +3,19 @@
     <path :d="areaPath" :fill="color" opacity=".12" />
     <path :d="linePath" fill="none" :stroke="color" stroke-width="1.6" stroke-linecap="round" />
     <circle :cx="last[0]" :cy="last[1]" r="2.2" :fill="color" />
+    <g v-if="marker">
+      <line
+        :x1="marker[0]"
+        y1="2"
+        :x2="marker[0]"
+        :y2="H - 2"
+        :stroke="color"
+        stroke-width=".8"
+        stroke-dasharray="2 2"
+        opacity=".55"
+      />
+      <circle :cx="marker[0]" :cy="marker[1]" r="2.4" :fill="color" stroke="#fff" stroke-width="1" />
+    </g>
   </svg>
 </template>
 
@@ -10,8 +23,15 @@
 import { computed } from 'vue'
 
 const props = withDefaults(
-  defineProps<{ values: number[]; color?: string; width?: number; height?: number }>(),
-  { color: '#88b893', width: 92, height: 30 }
+  defineProps<{
+    values: number[]
+    color?: string
+    width?: number
+    height?: number
+    /** 当前时间点在小图中的下标（用于时间轴联动），-1 表示不显示 */
+    markerIndex?: number
+  }>(),
+  { color: '#88b893', width: 92, height: 30, markerIndex: -1 }
 )
 
 const W = computed(() => props.width)
@@ -38,4 +58,9 @@ const areaPath = computed(
 )
 
 const last = computed(() => points.value[points.value.length - 1] ?? [0, 0])
+
+const marker = computed(() => {
+  const i = props.markerIndex
+  return i >= 0 && i < points.value.length ? points.value[i] : null
+})
 </script>

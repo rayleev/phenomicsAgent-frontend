@@ -35,7 +35,12 @@
           <span class="pc-name">{{ t.name }}</span>
           <span class="pc-val">{{ valueText(t.key) }}</span>
         </div>
-        <Sparkline :values="seriesOf(t.key)" :color="t.color" class="pc-spark" />
+        <Sparkline
+          :values="seriesOf(t.key)"
+          :color="t.color"
+          :marker-index="markerIndexOf(t.key)"
+          class="pc-spark"
+        />
         <div class="pc-axis">
           <span>{{ shortDate(dates[0]) }}</span>
           <span>{{ shortDate(dates[dates.length - 1]) }}</span>
@@ -106,6 +111,15 @@
               <title>{{ row.code }} · {{ dates[ci] || '' }} · {{ v == null ? '无数据' : v.toFixed(1) }}</title>
             </rect>
           </g>
+          <rect
+            v-if="dateIdx >= 0 && dateIdx < dates.length"
+            :x="dateIdx * CW"
+            y="0"
+            :width="CW"
+            :height="heatH"
+            fill="rgba(26,26,46,.14)"
+            pointer-events="none"
+          />
         </svg>
       </div>
       <div class="pc-heat-axis">
@@ -178,6 +192,18 @@ function seriesOf(key: TraitKey): number[] {
 function valueText(key: TraitKey): string {
   const v = currentPlot.value?.series[key]?.[currentDate.value]
   return Number.isFinite(v) ? (v as number).toFixed(1) : '—'
+}
+
+// 折线经过的缺失日期会被过滤，需换算当前日期在过滤后序列中的下标
+function markerIndexOf(key: TraitKey): number {
+  const p = currentPlot.value
+  if (!p) return -1
+  let count = 0
+  const end = Math.min(props.dateIdx, props.dates.length - 1)
+  for (let i = 0; i <= end; i++) {
+    if (Number.isFinite(p.series[key]?.[props.dates[i]])) count++
+  }
+  return count - 1
 }
 
 const traitValues = computed(() => {
