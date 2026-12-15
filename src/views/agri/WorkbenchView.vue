@@ -32,8 +32,14 @@
           <div class="ag-ws-cards">
             <div class="ag-ws-card">
               <div class="c-head"><span>性状</span></div>
-              <div class="c-value">{{ AGRI_TRAITS.length }}<small> 类</small></div>
-              <div class="c-sub">{{ dataset!.dates.length }} 个观测日 · {{ fmtNum(dataset!.observations) }} 条记录</div>
+              <div class="c-value">{{ traits.length }}<small> 类</small></div>
+              <div class="c-traits">
+                <span v-for="t in traits" :key="t.key" class="c-trait">{{ t.name }}</span>
+              </div>
+              <div class="c-sub">
+                {{ dataset!.dates[0]?.slice(5) }} → {{ dataset!.dates[dataset!.dates.length - 1]?.slice(5) }}
+                · {{ dataset!.dates.length }} 个观测日 · {{ fmtNum(dataset!.observations) }} 条记录
+              </div>
             </div>
             <div class="ag-ws-card muted">
               <div class="c-head"><span>种养措施</span><span class="c-tag">待接入</span></div>
@@ -42,12 +48,17 @@
             <div class="ag-ws-card clickable" @click="goRelated('weather')">
               <div class="c-head"><span>气象</span><span class="c-go">→</span></div>
               <div class="c-value">{{ periodAvgT }}<small> °C</small></div>
-              <div class="c-sub">试验期均温 · 累计降水 {{ periodRain }} mm</div>
+              <div class="c-sub">试验期均温 · 平均湿度 {{ periodRh }}%</div>
+              <div class="c-sub">
+                累计降水 {{ periodRain }} mm · ≥1 mm 降水日 {{ periodRainDays }} 天
+              </div>
+              <div class="c-sub">最高 {{ periodTMax }}°C / 最低 {{ periodTMin }}°C · {{ periodDays }} 天</div>
             </div>
             <div class="ag-ws-card clickable" @click="goRelated('soil')">
               <div class="c-head"><span>土壤</span><span class="c-go">→</span></div>
               <div class="c-value">{{ soilMain }}</div>
-              <div class="c-sub">{{ soilOrder }} · 覆盖 {{ soilPlots.length }} 个小区</div>
+              <div class="c-sub">{{ soilOrder }} · 覆盖 {{ soilPlotCount }} 个小区</div>
+              <div class="c-sub">{{ soilSubclassCount }} 种亚类 · {{ soilPlots.length }} 个采样点</div>
             </div>
           </div>
 
@@ -247,7 +258,7 @@
                 </div>
 
                 <div class="ag-ins-ind">
-                  <div v-for="t in AGRI_TRAITS" :key="t.key" class="ag-ind-row">
+                  <div v-for="t in traits" :key="t.key" class="ag-ind-row">
                     <span class="ag-ind-name">{{ t.name }}</span>
                     <span class="ag-ind-val">
                       {{ metricText(t.key) }}<small>{{ t.unit }}</small>
@@ -257,10 +268,6 @@
                 </div>
 
                 <div class="ag-ins-side">
-                  <div class="ag-ins-spark">
-                    <div class="ag-ins-label">{{ sparkName }} · 全生育期</div>
-                    <Sparkline :values="sparkValues" :color="sparkColor" :width="200" :height="44" />
-                  </div>
                   <div class="ag-ins-weather">
                     <div class="ag-ins-label">当日气象 · {{ currentDate }}</div>
                     <div class="ag-ins-w-row">
@@ -271,6 +278,14 @@
                   </div>
                 </div>
               </div>
+
+              <PlotCharts
+                :plots="dataset!.plots"
+                :dates="dataset!.dates"
+                :traits="traits"
+                :date-idx="dateIdx"
+                :selected-code="selectedPlot.code"
+              />
             </section>
           </div>
 
@@ -290,9 +305,8 @@ import { computed, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AgriLayout from '../../components/agri/AgriLayout.vue'
 import AgentAssistant from '../../components/agri/AgentAssistant.vue'
-import Sparkline from '../../components/agri/Sparkline.vue'
+import PlotCharts from '../../components/agri/PlotCharts.vue'
 import {
-  AGRI_TRAITS,
   getLocations,
   getSoilAtPlots,
   getStudies,
@@ -305,6 +319,7 @@ import {
   type Study,
   type StudyDataset,
   type TraitKey,
+  type TraitMeta,
   type Trial,
   type WeatherDaily,
 } from '../../api/agri'
@@ -359,6 +374,7 @@ const periodText = computed(() =>
 const hasData = computed(
   () => !!dataset.value && dataset.value.plots.length > 0 && dataset.value.dates.length > 0
 )
+const traits = computed<TraitMeta[]>(() => dataset.value?.traits || [])
 const status = computed(() =>
   hasData.value
     ? { text: '观测完成', type: 'done' }
@@ -366,12 +382,12 @@ const status = computed(() =>
 )
 
 /* ── 图层 ── */
-const layers: Array<{ key: LayerKey; name: string }> = [
+const layers = computed<Array<{ key: LayerKey; name: string }>>(() => [
   { key: 'rgb', name: '真彩色' },
-  ...AGRI_TRAITS.map((t) => ({ key: t.key, name: t.name })),
-]
+  ...traits.value.map((t) => ({ key: t.key, name: t.name })),
+])
 
-const layerMeta = computed(() => AGRI_TRAITS.find((t) => t.key === activeLayer.value) || null)
+const layerMeta = computed(() => traits.value.find((t) => t.key === activeLayer.value) || null)
 const layerName = computed(() =>
   activeLayer.value === 'rgb' ? '真彩色' : layerMeta.value?.name || '真彩色'
 )
@@ -432,23 +448,6 @@ function deltaOf(key: TraitKey): { text: string; dir: string } {
     dir: d > 0 ? 'up' : 'down',
   }
 }
-
-const sparkKey = computed<TraitKey>(() =>
-  activeLayer.value === 'rgb' ? 'leafRoll' : activeLayer.value
-)
-const sparkName = computed(
-  () => AGRI_TRAITS.find((t) => t.key === sparkKey.value)?.name || '卷叶评分'
-)
-const sparkColor = computed(
-  () => AGRI_TRAITS.find((t) => t.key === sparkKey.value)?.color || '#88b893'
-)
-const sparkValues = computed(() => {
-  const p = selectedPlot.value
-  if (!p || !dataset.value) return []
-  return dataset.value.dates
-    .map((d) => p.series[sparkKey.value]?.[d])
-    .filter((v): v is number => Number.isFinite(v))
-})
 
 /* ── 配色与图例 ── */
 const palette = ['#7f9d6d', '#86a574', '#78965f', '#8fab79', '#6e8c5b', '#93b07c']
@@ -728,6 +727,18 @@ const periodRain = computed(() => {
   if (!periodDays.value) return '—'
   return periodWeather.value.reduce((a, d) => a + d.precip, 0).toFixed(0)
 })
+const periodTMax = computed(() =>
+  periodDays.value ? Math.max(...periodWeather.value.map((d) => d.t_max)).toFixed(1) : '—'
+)
+const periodTMin = computed(() =>
+  periodDays.value ? Math.min(...periodWeather.value.map((d) => d.t_min)).toFixed(1) : '—'
+)
+const periodRh = computed(() => {
+  if (!periodDays.value) return '—'
+  return (periodWeather.value.reduce((a, d) => a + d.rh_mean, 0) / periodDays.value).toFixed(0)
+})
+// 气象学常用口径：日降水 ≥1 mm 记为降水日（再分析数据 0~1 mm 多为微量）
+const periodRainDays = computed(() => periodWeather.value.filter((d) => d.precip >= 1).length)
 // 卡片展示：覆盖小区数最多的亚类 / 土纲
 const soilMain = computed(() => {
   const counts = new Map<string, number>()
@@ -741,6 +752,12 @@ const soilOrder = computed(() => {
   const order = soilPlots.value.find((s) => s.order_name)?.order_name
   return order || '暂无土壤采样'
 })
+const soilPlotCount = computed(
+  () => new Set(soilPlots.value.map((s) => s.plot_code).filter(Boolean)).size
+)
+const soilSubclassCount = computed(
+  () => new Set(soilPlots.value.map((s) => s.subclass_name).filter(Boolean)).size
+)
 
 function setLayer(key: LayerKey) {
   activeLayer.value = key

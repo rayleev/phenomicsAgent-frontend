@@ -188,14 +188,8 @@ export interface SoilPropertyMeta {
 
 /* ── 性状定义 ───────────────────────────────────────────── */
 
-export type TraitKey =
-  | 'leafRoll'
-  | 'biomass'
-  | 'agb'
-  | 'density'
-  | 'water'
-  | 'waterArea'
-  | 'waterTotal'
+/** 性状键来自后端 trait_code（可扩展），不再限定固定集合。 */
+export type TraitKey = string
 
 export interface TraitMeta {
   key: TraitKey
@@ -234,36 +228,70 @@ export interface StudyDataset {
   plots: Plot[]
   dates: string[]
   observations: number
+  /** 本试验实际出现的性状，按 AGRI_TRAITS 顺序，未知性状追加在后 */
+  traits: TraitMeta[]
 }
 
 const studyCache = new Map<string, Promise<StudyDataset>>()
 
-function traitKeyOf(obs: Observation): TraitKey | null {
+const TRAIT_KEY_BY_CODE: Record<string, TraitKey> = {
+  TOTAL_BIOMASS: 'biomass',
+  ABOVEGROUND_BIOMASS: 'agb',
+  BIOMASS_DENSITY: 'density',
+  WATER_CONTENT: 'water',
+  WATER_CONTENT_PER_AREA: 'waterArea',
+  TOTAL_WATER_CONTENT: 'waterTotal',
+}
+
+const DYNAMIC_TRAIT_COLORS = ['#6f8fb0', '#8f6b98', '#9c7c4d', '#5b9aa9', '#7386bd', '#a9603f']
+
+function dynamicTraitColor(key: string) {
+  let h = 0
+  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) % 997
+  return DYNAMIC_TRAIT_COLORS[h % DYNAMIC_TRAIT_COLORS.length]
+}
+
+/** 后端 column_name 形如 "Pred_总生物量/g" 或 "Pred_单位面积生物量(g/m2)"。 */
+function parseColumnName(raw: string): { name: string; unit: string } {
+  const text = raw.replace(/^Pred_/, '').trim()
+  const paren = text.match(/^(.*?)\s*[（(]([^)）]+)[)）]\s*$/)
+  if (paren) return { name: paren[1].trim(), unit: paren[2].trim() }
+  const parts = text.split('/')
+  if (parts.length === 2) return { name: parts[0].trim(), unit: parts[1].trim() }
+  return { name: text, unit: '' }
+}
+
+const NATURE_NOTE: Record<string, string> = {
+  model_predicted: '模型预测',
+  measured: '实测',
+  reanalysis: '再分析',
+}
+
+/** 观测 → 性状元数据；未知 trait_code 按 column_name 动态生成，不再丢弃。 */
+function traitMetaOf(obs: Observation): TraitMeta | null {
   let md: any = {}
   try {
     md = JSON.parse(obs.additionalInfo?.metadata || '{}')
   } catch {
     return null
   }
-  switch (md.trait_code) {
-    case 'TOTAL_BIOMASS':
-      return 'biomass'
-    case 'ABOVEGROUND_BIOMASS':
-      return 'agb'
-    case 'BIOMASS_DENSITY':
-      return 'density'
-    case 'WATER_CONTENT':
-      return 'water'
-    case 'WATER_CONTENT_PER_AREA':
-      return 'waterArea'
-    case 'TOTAL_WATER_CONTENT':
-      return 'waterTotal'
-    default:
-      break
+  const knownKey = md.trait_code ? TRAIT_KEY_BY_CODE[md.trait_code] : undefined
+  if (knownKey) return AGRI_TRAITS.find((t) => t.key === knownKey) || null
+  if (!md.trait_code) {
+    const isLeafRoll =
+      String(md.csv_file || '').includes('drought') ||
+      String(md.source_description || '').includes('卷叶')
+    return isLeafRoll ? AGRI_TRAITS.find((t) => t.key === 'leafRoll') || null : null
   }
-  if (!md.trait_code && String(md.csv_file || '').includes('drought')) return 'leafRoll'
-  if (!md.trait_code && String(md.source_description || '').includes('卷叶')) return 'leafRoll'
-  return null
+  const key = String(md.trait_code)
+  const { name, unit } = parseColumnName(String(md.column_name || key))
+  return {
+    key,
+    name,
+    unit,
+    color: dynamicTraitColor(key),
+    note: NATURE_NOTE[String(md.data_nature || '')] || '观测',
+  }
 }
 
 async function loadStudyDataset(studyId: string): Promise<StudyDataset> {
@@ -283,15 +311,7 @@ async function loadStudyDataset(studyId: string): Promise<StudyDataset> {
     new Set(units.map((u) => Number(u.observationUnitPosition?.positionCoordinateY) || 0))
   ).sort((a, b) => a - b)
 
-  const emptySeries = (): Plot['series'] => ({
-    leafRoll: {},
-    biomass: {},
-    agb: {},
-    density: {},
-    water: {},
-    waterArea: {},
-    waterTotal: {},
-  })
+  const emptySeries = (): Plot['series'] => ({})
 
   const plots: Plot[] = units
     .map((u) => {
@@ -316,16 +336,24 @@ async function loadStudyDataset(studyId: string): Promise<StudyDataset> {
     .sort((a, b) => a.code.localeCompare(b.code, 'en', { numeric: true }))
 
   const byCode = new Map(plots.map((p) => [p.code, p]))
+  const traitMap = new Map<TraitKey, TraitMeta>()
   observations.forEach((o) => {
-    const key = traitKeyOf(o)
+    const meta = traitMetaOf(o)
     const plot = byCode.get(o.observationUnitName)
-    if (!key || !plot) return
+    if (!meta || !plot) return
     const value = Number(o.value)
     if (!Number.isFinite(value)) return
-    plot.series[key][String(o.observationTimeStamp).slice(0, 10)] = value
+    if (!plot.series[meta.key]) plot.series[meta.key] = {}
+    plot.series[meta.key][String(o.observationTimeStamp).slice(0, 10)] = value
+    traitMap.set(meta.key, meta)
   })
 
-  return { studyId, plots, dates, observations: observations.length }
+  const traitOrder = new Map(AGRI_TRAITS.map((t, i) => [t.key, i]))
+  const traits = [...traitMap.values()].sort(
+    (a, b) => (traitOrder.get(a.key) ?? 99) - (traitOrder.get(b.key) ?? 99)
+  )
+
+  return { studyId, plots, dates, observations: observations.length, traits }
 }
 
 /** 试验观测数据集（小区、观测日期、性状序列），按试验缓存。 */

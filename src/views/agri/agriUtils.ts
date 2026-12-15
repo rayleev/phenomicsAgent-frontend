@@ -1,4 +1,4 @@
-import type { TraitKey } from '../../api/agri'
+import { AGRI_TRAITS, type TraitKey } from '../../api/agri'
 
 export const CROP_META: Record<string, { cn: string; color: string; bg: string }> = {
   rice: { cn: '水稻', color: '#3f6448', bg: '#e5f0e3' },
@@ -58,6 +58,7 @@ export function traitColor(value: number, key: TraitKey, min: number, max: numbe
     case 'waterTotal':
       return lerpColor('#e9edf6', '#7386bd', t)
     default:
-      return lerpColor('#e5f0e3', '#6fa37a', t)
+      // 未知性状按其动态配色收深，避免多性状共用同一绿色
+      return lerpColor('#eef2e6', AGRI_TRAITS.find((m) => m.key === key)?.color || '#6fa37a', t)
   }
 }
