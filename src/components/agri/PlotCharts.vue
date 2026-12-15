@@ -36,6 +36,10 @@
           <span class="pc-val">{{ valueText(t.key) }}</span>
         </div>
         <Sparkline :values="seriesOf(t.key)" :color="t.color" class="pc-spark" />
+        <div class="pc-axis">
+          <span>{{ shortDate(dates[0]) }}</span>
+          <span>{{ shortDate(dates[dates.length - 1]) }}</span>
+        </div>
         <div class="pc-cell-foot">
           <span>{{ t.unit || '—' }}</span>
           <span>{{ t.note }}</span>
@@ -43,56 +47,75 @@
       </button>
     </div>
 
-    <div v-else-if="mode === 'bar'" class="pc-bar-wrap">
-      <div
-        v-for="p in plots"
-        :key="p.code"
-        class="pc-bar-col"
-        :class="{ active: p.code === selectedCode }"
-        :title="`${p.code} · ${barValueText(p)}`"
-      >
-        <div class="pc-bar" :style="{ height: barHeight(p), background: barColor(p) }"></div>
+    <template v-else-if="mode === 'bar'">
+      <div class="pc-bar-body">
+        <div class="pc-bar-axis">
+          <span>{{ traitMax.toFixed(1) }}</span>
+          <span>{{ barMidText }}</span>
+          <span>{{ traitMin.toFixed(1) }}</span>
+        </div>
+        <div class="pc-bar-wrap">
+          <div
+            v-for="p in plots"
+            :key="p.code"
+            class="pc-bar-col"
+            :class="{ active: p.code === selectedCode }"
+            :title="`${p.code} · ${barValueText(p)}`"
+          >
+            <div class="pc-bar" :style="{ height: barHeight(p), background: barColor(p) }"></div>
+          </div>
+        </div>
       </div>
-    </div>
+      <div class="pc-bar-x">
+        <span>{{ plots[0]?.code }}</span>
+        <span>{{ plots[Math.floor(plots.length / 2)]?.code }}</span>
+        <span>{{ plots[plots.length - 1]?.code }}</span>
+      </div>
+      <div class="pc-legend">
+        <span>{{ traitMin.toFixed(1) }}</span>
+        <span class="pc-legend-bar" :style="{ background: heatGradient }"></span>
+        <span>{{ traitMax.toFixed(1) }}</span>
+        <span class="pc-legend-note">{{ traitMeta?.unit || '—' }} · 按小区编号排序</span>
+      </div>
+    </template>
 
     <template v-else>
-      <svg
-        class="pc-heat"
-        :viewBox="`0 0 ${heatW} ${heatH}`"
-        preserveAspectRatio="none"
-        role="img"
-        :aria-label="`${traitMeta?.name || ''} 小区 × 观测日热力图`"
-      >
-        <g v-for="(row, ri) in heatRows" :key="row.code">
-          <rect
-            v-for="(v, ci) in row.cells"
-            :key="ci"
-            :x="ci * CW"
-            :y="ri * CH"
-            :width="CW"
-            :height="CH"
-            :fill="heatFill(v)"
-          >
-            <title>{{ row.code }} · {{ dates[ci] || '' }} · {{ v == null ? '无数据' : v.toFixed(1) }}</title>
-          </rect>
-        </g>
-        <rect
-          v-if="dateIdx >= 0 && dateIdx < dates.length"
-          :x="dateIdx * CW"
-          y="0"
-          :width="CW"
-          :height="heatH"
-          fill="none"
-          stroke="#1a1a2e"
-          stroke-width="1"
-          opacity=".85"
-          pointer-events="none"
-        />
-      </svg>
+      <div class="pc-heat-body">
+        <div class="pc-heat-y">
+          <span>{{ plots[0]?.code }}</span>
+          <span>{{ plots[Math.floor(plots.length / 2)]?.code }}</span>
+          <span>{{ plots[plots.length - 1]?.code }}</span>
+        </div>
+        <svg
+          class="pc-heat"
+          :viewBox="`0 0 ${heatW} ${heatH}`"
+          preserveAspectRatio="none"
+          role="img"
+          :aria-label="`${traitMeta?.name || ''} 小区 × 观测日热力图`"
+        >
+          <g v-for="(row, ri) in heatRows" :key="row.code">
+            <rect
+              v-for="(v, ci) in row.cells"
+              :key="ci"
+              :x="ci * CW"
+              :y="ri * CH"
+              :width="CW"
+              :height="CH"
+              :fill="heatFill(v)"
+            >
+              <title>{{ row.code }} · {{ dates[ci] || '' }} · {{ v == null ? '无数据' : v.toFixed(1) }}</title>
+            </rect>
+          </g>
+        </svg>
+      </div>
       <div class="pc-heat-axis">
-        <span>{{ dates[0] || '' }}</span>
-        <span>{{ dates[Math.floor(dates.length / 2)] || '' }}</span>
-        <span>{{ dates[dates.length - 1] || '' }}</span>
+        <span v-for="(d, i) in dateTicks" :key="`${d}-${i}`">{{ d }}</span>
+      </div>
+      <div class="pc-legend">
+        <span>{{ traitMin.toFixed(1) }}</span>
+        <span class="pc-legend-bar" :style="{ background: heatGradient }"></span>
+        <span>{{ traitMax.toFixed(1) }}</span>
+        <span class="pc-legend-note">行 = 小区（{{ plots[0]?.code }} → {{ plots[plots.length - 1]?.code }}），列 = 观测日</span>
       </div>
     </template>
   </div>
@@ -102,7 +125,7 @@
 import { computed, ref, watch } from 'vue'
 import Sparkline from './Sparkline.vue'
 import type { Plot, TraitKey, TraitMeta } from '../../api/agri'
-import { traitColor } from '../../views/agri/agriUtils'
+import { traitColor, shortDate } from '../../views/agri/agriUtils'
 
 const props = defineProps<{
   plots: Plot[]
@@ -143,7 +166,7 @@ const note = computed(() => {
   const name = traitMeta.value?.name || '—'
   if (mode.value === 'bar')
     return `${currentDate.value} · ${name} · ${props.plots.length} 个小区 · 色阶 ${rangeText.value}`
-  return `${name} · 每行一个小区 · ${props.dates.length} 个观测日 · 色阶 ${rangeText.value}`
+  return `${currentDate.value} 当前 · ${name} · 色阶 ${rangeText.value}`
 })
 
 function seriesOf(key: TraitKey): number[] {
@@ -207,4 +230,23 @@ function heatFill(v: number | null): string {
   if (v == null) return '#ebe5d8'
   return traitColor(v, traitKey.value, traitMin.value, traitMax.value)
 }
+
+const barMidText = computed(() => ((traitMin.value + traitMax.value) / 2).toFixed(1))
+
+const dateTicks = computed(() => {
+  const n = props.dates.length
+  if (!n) return []
+  return [0, Math.round((n - 1) / 4), Math.round((n - 1) / 2), Math.round((n - 1) * 3 / 4), n - 1].map(
+    (i) => props.dates[i]
+  )
+})
+
+const heatGradient = computed(() => {
+  const min = traitMin.value
+  const max = traitMax.value
+  const stops = [0, 0.25, 0.5, 0.75, 1].map((t) =>
+    traitColor(min + (max - min) * t, traitKey.value, min, max)
+  )
+  return `linear-gradient(90deg, ${stops.join(',')})`
+})
 </script>

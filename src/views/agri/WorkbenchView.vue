@@ -255,6 +255,14 @@
                     </div>
                   </div>
                   <div class="ag-ins-sub">{{ plotSoilText }}</div>
+                  <div class="ag-ins-weather">
+                    <div class="ag-ins-label">当日气象 · {{ currentDate }}</div>
+                    <div class="ag-ins-w-row">
+                      <span>均温 <b>{{ currentWeather ? currentWeather.t_mean + '°C' : '—' }}</b></span>
+                      <span>降水 <b>{{ currentWeather ? currentWeather.precip + ' mm' : '—' }}</b></span>
+                      <span>湿度 <b>{{ currentWeather ? currentWeather.rh_mean + '%' : '—' }}</b></span>
+                    </div>
+                  </div>
                 </div>
 
                 <div class="ag-ins-ind">
@@ -264,17 +272,6 @@
                       {{ metricText(t.key) }}<small>{{ t.unit }}</small>
                     </span>
                     <span class="ag-delta" :class="deltaOf(t.key).dir">{{ deltaOf(t.key).text }}</span>
-                  </div>
-                </div>
-
-                <div class="ag-ins-side">
-                  <div class="ag-ins-weather">
-                    <div class="ag-ins-label">当日气象 · {{ currentDate }}</div>
-                    <div class="ag-ins-w-row">
-                      <span>均温 <b>{{ currentWeather ? currentWeather.t_mean + '°C' : '—' }}</b></span>
-                      <span>降水 <b>{{ currentWeather ? currentWeather.precip + ' mm' : '—' }}</b></span>
-                      <span>湿度 <b>{{ currentWeather ? currentWeather.rh_mean + '%' : '—' }}</b></span>
-                    </div>
                   </div>
                 </div>
               </div>
