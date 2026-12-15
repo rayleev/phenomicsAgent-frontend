@@ -5,7 +5,7 @@
         <div class="wl-eyebrow">Agricultural Data Service</div>
         <h1>欢迎使用<span>农业数据服务</span></h1>
         <p>
-          把试验、小区、气象、土壤、种质与地理影像串成一条研究线索：在影像底图上点击小区查看档案，拖动时间轴观察同一地块随生育期的变化。
+          把试验、小区、气象与土壤串成一条研究线索：在影像底图上点击小区查看档案，拖动时间轴观察同一地块随生育期的变化。
         </p>
         <div class="wl-cta">
           <router-link class="wl-btn primary" to="/agri/trials">进入试验管理 →</router-link>
@@ -57,20 +57,6 @@ const entries = [
     desc: '小区土壤类型分类、覆盖土纲与属性指标，支持按土纲逐级查看。',
     action: '查看土壤数据',
     to: '/agri/soil',
-  },
-  {
-    icon: '🗺',
-    title: '地理与影像',
-    desc: '行政区位、农业生态区与作物种植区划参考图层。',
-    action: '查看地理影像',
-    to: '/agri/geo',
-  },
-  {
-    icon: '🌱',
-    title: '种质资源',
-    desc: '国家级种质资源库检索，按作物与名称/编号精确定位。',
-    action: '查看种质资源',
-    to: '/agri/germplasm',
   },
   {
     icon: '📊',
@@ -165,7 +151,7 @@ const entries = [
 .wl-sec-head span { font-size: 11px; color: var(--faint); }
 .wl-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
 }
 .wl-entry {
@@ -196,8 +182,13 @@ const entries = [
 .wl-entry p { font-size: 11.5px; color: var(--ink-muted); line-height: 1.7; margin-top: 5px; }
 .wl-go { font-size: 11px; color: var(--celadon); margin-top: 10px; font-weight: 600; }
 .wl-foot { font-size: 10.5px; color: var(--faint); text-align: center; line-height: 1.8; }
-@media (max-width: 1000px) {
+@media (max-width: 1240px) {
   .wl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 1000px) {
   .wl-hero { padding: 28px 24px; }
+}
+@media (max-width: 760px) {
+  .wl-grid { grid-template-columns: minmax(0, 1fr); }
 }
 </style>
