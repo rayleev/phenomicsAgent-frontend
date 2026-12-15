@@ -23,8 +23,12 @@ export interface ToolCallInfo {
   error?: string
 }
 
-export interface Conversation {
-  id: string
+/** 页面上下文，随 /api/chat 一起提交，供后端作为系统提示词参考 */
+export interface ChatContext {
+  [key: string]: string | number | undefined
+}
+
+export interface Conversation {  id: string
   title: string
   created_at: string
   updated_at: string
@@ -50,6 +54,7 @@ const isStreaming = ref(false)
 const streamContent = ref('')
 const streamThinking = ref('')
 const streamToolCalls = ref<ToolCallInfo[]>([])
+const chatContext = ref<ChatContext | null>(null)
 
 // Shared EventSource handle so streaming can be aborted across components.
 let activeEventSource: EventSource | null = null
@@ -148,6 +153,7 @@ export function useChat() {
           conversation_id: currentConvId.value,
           thinking_enabled: thinkingEnabled,
           enabled_services: enabledServices,
+          context: chatContext.value,
         }),
       })
       if (!r.ok) {
@@ -321,6 +327,11 @@ export function useChat() {
     window.dispatchEvent(new CustomEvent('phenomics:close-mobile'))
   }
 
+  /** 设置当前页面的对话上下文，null 表示离开页面后清除 */
+  function setChatContext(ctx: ChatContext | null) {
+    chatContext.value = ctx
+  }
+
   function renderMarkdown(text: string): string {
     // marked v15: parse() is synchronous by default and returns a string.
     // DOMPurify sanitizes the HTML to prevent XSS from model output (M4).
@@ -343,6 +354,7 @@ export function useChat() {
     selectConversation,
     newConversation,
     abortStream,
+    setChatContext,
     renderMarkdown,
   }
 }

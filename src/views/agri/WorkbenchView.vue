@@ -293,7 +293,7 @@
       </template>
     </div>
 
-    <AgentAssistant :context="title" />
+    <AgentAssistant :context="title" :chat-context="agentContext" />
   </AgriLayout>
 </template>
 
@@ -394,6 +394,15 @@ const layerHint = computed(() =>
     : `${layerMeta.value?.unit || ''} · ${layerMeta.value?.note || ''}`
 )
 const currentDate = computed(() => dataset.value?.dates[dateIdx.value] || '')
+// 供 Agent助手 限定在当前试验范围内回答
+const agentContext = computed(() => ({
+  trialId: String(route.params.trialId || ''),
+  trialName: title.value,
+  crop: cropCn.value,
+  location: locationName.value,
+  period: study.value ? `${study.value.startDate} ~ ${study.value.endDate}` : '',
+  currentDate: currentDate.value,
+}))
 const currentWeather = computed(
   () => weather.value.find((d) => d.obs_date === currentDate.value) || null
 )

@@ -41,16 +41,18 @@ import { nextTick, onUnmounted, ref, watch } from 'vue'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import Composer from '../Composer.vue'
-import { useChat } from '../../composables/useChat'
+import { useChat, type ChatContext } from '../../composables/useChat'
 
 const props = defineProps<{
   /** 当前试验名，展示在标题旁作为上下文 */
   context?: string
+  /** 结构化上下文，随对话提交给后端（试验、作物、地点、日期等） */
+  chatContext?: ChatContext
   /** 后端只读影像工具名，待接口就绪后传入 */
   services?: string[]
 }>()
 
-const { messages, isStreaming, streamContent, newConversation } = useChat()
+const { messages, isStreaming, streamContent, newConversation, setChatContext } = useChat()
 
 const collapsed = ref(true)
 const listEl = ref<HTMLElement | null>(null)
@@ -72,8 +74,12 @@ watch(collapsed, (v) => {
   document.documentElement.classList.toggle('ag-agent-open', !v)
 }, { immediate: true })
 
+// 路由切换时上下文随 props 变化，离开页面后清空，避免串到其它页面的对话
+watch(() => props.chatContext, (v) => setChatContext(v ?? null), { immediate: true, deep: true })
+
 onUnmounted(() => {
   document.documentElement.classList.remove('ag-agent-open')
+  setChatContext(null)
 })
 </script>
 
