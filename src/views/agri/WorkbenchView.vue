@@ -293,7 +293,7 @@
       </template>
     </div>
 
-    <AgentAssistant :context="title" :chat-context="agentContext" />
+    <AgentAssistant :context="title" :chat-context="agentContext" :services="AGRI_AGENT_SERVICES" />
   </AgriLayout>
 </template>
 
@@ -303,6 +303,7 @@ import { useRoute, useRouter } from 'vue-router'
 import AgriLayout from '../../components/agri/AgriLayout.vue'
 import AgentAssistant from '../../components/agri/AgentAssistant.vue'
 import PlotCharts from '../../components/agri/PlotCharts.vue'
+import { AGRI_AGENT_SERVICES } from '../../config/agri'
 import {
   getLocations,
   getSoilAtPlots,
@@ -397,11 +398,17 @@ const currentDate = computed(() => dataset.value?.dates[dateIdx.value] || '')
 // 供 Agent助手 限定在当前试验范围内回答
 const agentContext = computed(() => ({
   trialId: String(route.params.trialId || ''),
+  studyId: study.value?.studyDbId || '',
   trialName: title.value,
   crop: cropCn.value,
   location: locationName.value,
   period: study.value ? `${study.value.startDate} ~ ${study.value.endDate}` : '',
   currentDate: currentDate.value,
+  // 汇总信息直接给助手，避免为"有哪些性状/多少小区"去拉全量观测
+  traits: dataset.value ? dataset.value.traits.map((t) => t.name).join('、') : '',
+  plotCount: dataset.value ? dataset.value.plots.length : '',
+  dateCount: dataset.value ? dataset.value.dates.length : '',
+  observationCount: dataset.value ? dataset.value.observations : '',
 }))
 const currentWeather = computed(
   () => weather.value.find((d) => d.obs_date === currentDate.value) || null

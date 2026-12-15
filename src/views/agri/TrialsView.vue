@@ -130,7 +130,7 @@
       </div>
     </div>
 
-    <AgentAssistant context="试验管理" />
+    <AgentAssistant context="试验管理" :services="AGRI_AGENT_SERVICES" />
   </AgriLayout>
 </template>
 
@@ -139,6 +139,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AgriLayout from '../../components/agri/AgriLayout.vue'
 import AgentAssistant from '../../components/agri/AgentAssistant.vue'
+import { AGRI_AGENT_SERVICES } from '../../config/agri'
 import {
   getObservationCount,
   getPlotCount,
