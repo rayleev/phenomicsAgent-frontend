@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>农业数据服务 · 改版 Mock（侧栏 / 试验管理 / 工作台）</title>
+<style>
+  :root {
+    --paper: #faf7f0; --rice: #f4efe4; --ink: #23281f; --ink-light: #4a5142;
+    --ink-muted: #7a8070; --faint: #a3a795; --border: #e2dac9; --border-light: #ece5d6;
+    --celadon: #6f9a78; --celadon-pale: #e8f0e6; --celadon-dim: #b9cfb8;
+    --earth: #b08954; --earth-pale: #f3ebdd;
+    --display: "Noto Serif SC", Georgia, serif;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+    --body: "Inter", "PingFang SC", sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--paper); color: var(--ink); font-family: var(--body); font-size: 14px; }
+  .shell { display: flex; height: 100vh; overflow: hidden; }
+  /* ── 侧栏 ── */
+  .side { width: 236px; flex-shrink: 0; border-right: 1px solid var(--border); display: flex; flex-direction: column; padding-bottom: 12px; }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 16px 14px; border-bottom: 1px solid var(--border-light); }
+  .brand i { width: 34px; height: 34px; border-radius: 9px; background: var(--celadon); color: #fff; font-style: normal; font-family: var(--display); font-weight: 700; display: grid; place-items: center; font-size: 17px; }
+  .brand b { font-family: var(--display); font-size: 15px; }
+  .menu { padding: 10px 8px; overflow-y: auto; }
+  .mi { display: flex; align-items: center; gap: 11px; padding: 10px 12px; border-radius: 10px; color: var(--ink-muted); font-size: 13.5px; cursor: pointer; }
+  .mi .ico { width: 18px; text-align: center; }
+  .mi .arrow { margin-left: auto; font-size: 9px; color: var(--faint); }
+  .mi.active { background: var(--celadon-pale); color: var(--celadon); font-weight: 600; }
+  .sub { padding: 2px 0 4px 30px; display: flex; flex-direction: column; gap: 1px; }
+  .si { padding: 8px 12px; border-radius: 8px; color: var(--ink-muted); font-size: 12.5px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .si.on { background: var(--celadon-pale); color: var(--celadon); font-weight: 600; }
+  .si.parent { display: flex; align-items: center; justify-content: space-between; }
+  .si.parent .caret { font-size: 9px; color: var(--faint); }
+  .trial-sub { margin: 2px 0 4px 12px; border-left: 1px solid var(--border-light); }
+  .trial-sub.hidden { display: none; }
+  .si.child { padding-left: 22px; font-size: 12px; position: relative; }
+  .si.child::before { content: ""; position: absolute; left: 10px; top: 50%; width: 3px; height: 3px; margin-top: -1.5px; border-radius: 50%; background: var(--border); }
+  .sub .divider { height: 1px; background: var(--border-light); margin: 5px 8px; }
+  .side .foot { margin-top: auto; padding: 10px 14px; color: var(--faint); font-size: 11px; }
+  /* ── 主区 ── */
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .topbar { height: 42px; flex-shrink: 0; border-bottom: 1px solid var(--border-light); display: flex; align-items: center; justify-content: space-between; padding: 0 22px; font-size: 12px; color: var(--ink-muted); }
+  .topbar b { color: var(--ink); font-weight: 600; }
+  .pill { border: 1px solid var(--celadon-dim); background: var(--celadon-pale); color: var(--celadon); border-radius: 999px; padding: 3px 10px; font-size: 11px; }
+  .view { display: none; flex: 1; min-height: 0; }
+  .view.active { display: flex; }
+  .scrolly { flex: 1; min-width: 0; overflow-y: auto; padding: 22px 24px 40px; display: flex; flex-direction: column; gap: 14px; }
+  /* ── 通用 ── */
+  .card { background: #fff; border: 1px solid var(--border-light); border-radius: 13px; }
+  .tag { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--border); border-radius: 999px; padding: 2px 9px; font-size: 10.5px; color: var(--ink-muted); }
+  .tag.green { background: var(--celadon-pale); border-color: var(--celadon-dim); color: var(--celadon); }
+  .btn { border: 1px solid var(--border); background: var(--paper); border-radius: 8px; padding: 7px 13px; font-size: 12px; font-family: var(--body); color: var(--ink-light); cursor: pointer; }
+  .btn.primary { background: var(--celadon); border-color: var(--celadon); color: #fff; font-weight: 600; }
+  /* ── 试验管理 ── */
+  .page-head h1 { font-family: var(--display); font-size: 24px; font-weight: 700; }
+  .page-head p { margin-top: 7px; color: var(--ink-muted); font-size: 12px; line-height: 1.8; }
+  .searchbar { position: relative; max-width: 320px; }
+  .searchbar input { width: 100%; border: 1px solid var(--border); background: #fff; border-radius: 9px; padding: 9px 12px; font-size: 12.5px; outline: none; }
+  .trial { background: #fff; border: 1px solid var(--border-light); border-radius: 12px; overflow: hidden; }
+  .trial-head { display: flex; align-items: center; gap: 12px; padding: 14px 16px; cursor: pointer; }
+  .trial-head:hover { background: #fcfaf5; }
+  .trial-title { font-family: var(--display); font-size: 14px; font-weight: 700; }
+  .trial-meta { display: flex; gap: 10px; align-items: center; margin-top: 6px; font-size: 11px; color: var(--ink-muted); }
+  .trial-toggle { margin-left: auto; font-size: 11px; color: var(--faint); }
+  .trial-body { border-top: 1px solid var(--border-light); padding: 14px 16px; background: #fdfbf6; font-size: 12px; color: var(--ink-muted); line-height: 1.8; display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; }
+  .kv { display: grid; grid-template-columns: 76px 1fr; gap: 6px 10px; font-size: 11.5px; }
+  .kv b { color: var(--ink-light); font-weight: 500; }
+  /* ── 助手 ── */
+  .assistant { width: 348px; flex-shrink: 0; border-left: 1px solid var(--border); background: #fdfcf8; display: flex; flex-direction: column; }
+  .asst-head { height: 46px; display: flex; align-items: center; gap: 8px; padding: 0 14px; border-bottom: 1px solid var(--border-light); }
+  .asst-head .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--celadon); }
+  .asst-head b { font-size: 12.5px; font-family: var(--display); }
+  .asst-head .act { margin-left: auto; color: var(--faint); font-size: 11px; cursor: pointer; }
+  .asst-msgs { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 11px; }
+  .bubble { max-width: 90%; padding: 9px 11px; border-radius: 10px; font-size: 12px; line-height: 1.75; }
+  .bubble.bot { background: var(--rice); color: var(--ink-light); border: 1px solid var(--border-light); border-top-left-radius: 3px; }
+  .bubble.me { align-self: flex-end; background: var(--celadon-pale); border: 1px solid var(--celadon-dim); color: var(--ink-light); border-top-right-radius: 3px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 14px 10px; }
+  .chip { border: 1px solid var(--border); background: #fff; border-radius: 999px; padding: 4px 10px; font-size: 10.5px; color: var(--ink-muted); }
+  .composer { margin: 0 12px 12px; border: 1px solid var(--border); border-radius: 12px; background: #fff; padding: 9px 11px; display: flex; align-items: center; gap: 8px; }
+  .composer span { color: var(--faint); font-size: 11.5px; flex: 1; }
+  .send { width: 26px; height: 26px; border-radius: 50%; background: var(--celadon); color: #fff; display: grid; place-items: center; font-size: 11px; }
+  .asst-rail { width: 46px; flex-shrink: 0; border-left: 1px solid var(--border); background: #fdfcf8; display: none; flex-direction: column; align-items: center; padding-top: 12px; gap: 8px; cursor: pointer; }
+  .asst-rail.show { display: flex; }
+  .asst-rail span { writing-mode: vertical-rl; font-size: 11.5px; color: var(--ink-muted); letter-spacing: 1px; }
+  /* ── 工作台 ── */
+  .ws-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
+  .ws-head h1 { font-family: var(--display); font-size: 20px; font-weight: 700; margin-top: 6px; }
+  .ws-meta { display: flex; gap: 8px; align-items: center; margin-top: 7px; }
+  .back { font-size: 11.5px; color: var(--celadon); cursor: pointer; }
+  .ws-range { font-family: var(--mono); font-size: 11.5px; color: var(--faint); margin-top: 22px; }
+  .ws-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .ws-card { background: #fff; border: 1px solid var(--border-light); border-radius: 11px; padding: 13px 15px; cursor: pointer; }
+  .ws-card:hover { border-color: var(--celadon-dim); box-shadow: 0 6px 16px rgba(60,70,40,.06); }
+  .ws-card .label { font-size: 10.5px; color: var(--faint); display: flex; justify-content: space-between; }
+  .ws-card .val { font-family: var(--display); font-size: 22px; font-weight: 700; margin-top: 7px; }
+  .ws-card .val small { font-family: var(--body); font-size: 10.5px; font-weight: 400; color: var(--faint); margin-left: 2px; }
+  .ws-card .sub { font-size: 10.5px; color: var(--ink-muted); margin-top: 5px; line-height: 1.6; }
+  .ws-card.placeholder { background: #fdfcf8; border-style: dashed; }
+  .ws-card.placeholder .val { font-family: var(--body); font-size: 12.5px; font-weight: 500; color: var(--faint); margin-top: 12px; }
+  .ws-main { display: block; }
+  .ws-map { background: #fff; border: 1px solid var(--border-light); border-radius: 13px; overflow: hidden; display: flex; flex-direction: column; }
+  .ws-toolbar { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--border-light); flex-wrap: wrap; }
+  .ws-toolbar b { font-size: 12px; font-family: var(--display); }
+  .layer { border: 1px solid var(--border); background: #fff; border-radius: 999px; padding: 4px 9px; font-size: 10.5px; color: var(--ink-muted); cursor: pointer; }
+  .layer.on { background: var(--celadon); border-color: var(--celadon); color: #fff; }
+  .mapwrap { position: relative; background: #dde5ce; }
+  .mapwrap svg { display: block; width: 100%; height: auto; }
+  .stamp { position: absolute; left: 12px; top: 10px; background: rgba(35,40,31,.62); color: #fff; font-family: var(--mono); font-size: 10px; border-radius: 4px; padding: 3px 7px; }
+  .inspector { background: #fff; border: 1px solid var(--border-light); border-radius: 13px; padding: 14px 16px; }
+  .inspector h3 { font-family: var(--display); font-size: 15px; }
+  .inspector .pos { font-size: 10.5px; color: var(--faint); margin-top: 4px; }
+  .ins-top { display: flex; gap: 30px; flex-wrap: wrap; }
+  .kv2 { display: grid; grid-template-columns: 60px 1fr; gap: 6px 8px; font-size: 11px; margin-top: 10px; color: var(--ink-muted); min-width: 300px; }
+  .kv2 b { color: var(--ink-light); font-weight: 500; }
+  .ins-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 26px; margin-top: 12px; border-top: 1px dashed var(--border-light); padding-top: 4px; }
+  .ind { display: flex; justify-content: space-between; padding: 7px 0; border-bottom: 1px dashed var(--border-light); font-size: 11.5px; }
+  .ind i { font-style: normal; color: var(--faint); }
+  .timeline { background: #fff; border: 1px solid var(--border-light); border-radius: 13px; padding: 12px 14px; }
+  .tl-head { display: flex; justify-content: space-between; font-size: 11px; color: var(--ink-muted); margin-bottom: 8px; }
+  .tl-track { position: relative; height: 4px; border-radius: 2px; background: var(--border-light); }
+  .tl-track i { position: absolute; left: 0; top: 0; bottom: 0; width: 62%; background: var(--celadon); border-radius: 2px; }
+  .tl-track b { position: absolute; left: 62%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: #fff; border: 3px solid var(--celadon); }
+  .tl-days { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 9.5px; color: var(--faint); margin-top: 9px; }
+  .note { font-size: 10.5px; color: var(--faint); line-height: 1.8; }
+  .mockbar { position: fixed; right: 12px; bottom: 12px; background: #23281f; color: #faf7f0; font-size: 10.5px; padding: 5px 10px; border-radius: 6px; opacity: .8; }
+  @media (max-width: 1280px) {
+    .assistant { width: 300px; }
+    .inspector { width: 230px; }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side">
+    <div class="brand"><i>农</i><b>表型智能体</b></div>
+    <div class="menu">
+      <div class="mi active" onclick="go('trials')"><span class="ico">🌾</span>农业数据服务<span class="arrow">▾</span></div>
+      <div class="sub">
+        <div class="si" data-view="overview" onclick="go('trials')">数据总览</div>
+        <div class="si parent" data-view="trials" onclick="toggleTrialMenu()">试验管理<span class="caret" id="trialCaret">▾</span></div>
+        <div class="trial-sub" id="trialMenu">
+          <div class="si child" data-view="trial1" onclick="go('workbench')">2025年水稻抗旱试验</div>
+          <div class="si child" data-view="trial2" onclick="go('workbench')">2026东农274高产栽培模式优化实验</div>
+          <div class="si child" data-view="trial3" onclick="go('workbench')">2026龙垦324高产栽培模式优化实验</div>
+        </div>
+      </div>
+    </div>
+    <div class="foot">只读数据 · v2 mock</div>
+  </aside>
+
+  <div class="main">
+    <div class="topbar">
+      <span id="crumb">农业数据服务 / <b>试验管理</b></span>
+      <span class="pill">● 只读数据</span>
+    </div>
+
+    <!-- ══════════ 试验管理 ══════════ -->
+    <div class="view active" id="view-trials">
+      <div class="scrolly">
+        <div class="page-head">
+          <h1>试验管理</h1>
+          <p>按名称、编号或地点检索试验；点击列表项展开简介与元数据，再进入工作台查看影像、小区与时间轴。</p>
+          <div style="margin-top:12px"><div class="searchbar"><input placeholder="搜索试验名称 / 编号 / 地点" /></div></div>
+        </div>
+
+        <div class="trial">
+          <div class="trial-head" onclick="toggleTrial(this)">
+            <div>
+              <div class="trial-title">2025年水稻抗旱试验</div>
+              <div class="trial-meta"><span class="tag green">水稻</span><span>2025-06-17 → 2025-09-08</span><span class="tag">已完成观测</span><span class="tag">51 小区</span></div>
+            </div>
+            <span class="trial-toggle">收起 −</span>
+          </div>
+          <div class="trial-body">
+            <div>
+              <div style="margin-bottom:8px">武汉水稻抗旱试验基地的水稻抗旱品种筛选试验，覆盖 51 个小区，50 个观测日、17,850 条观测记录。</div>
+              <div class="kv">
+                <b>试验编号</b><span style="font-family:var(--mono);font-size:11px">42f22e1b-9b41-…-53dfd32ca765</span>
+                <b>地点</b><span>湖北省武汉市洪山区 · 30.4694°N, 114.3527°E</span>
+                <b>观测指标</b><span>卷叶评分、生物量、含水量等 7 类</span>
+              </div>
+            </div>
+            <button class="btn primary" onclick="go('workbench')">进入试验工作台 →</button>
+          </div>
+        </div>
+
+        <div class="trial">
+          <div class="trial-head" onclick="toggleTrial(this)">
+            <div>
+              <div class="trial-title">2026东农274高产栽培模式优化实验</div>
+              <div class="trial-meta"><span class="tag">大豆</span><span>2026-05-22 → 2026-10-21</span><span class="tag">暂无观测</span><span class="tag">516 小区</span></div>
+            </div>
+            <span class="trial-toggle">展开 +</span>
+          </div>
+          <div class="trial-body" style="display:none">
+            <div>东北农业大学大豆高产栽培模式优化试验，当前仅完成小区划分，观测数据待接入。</div>
+            <button class="btn" onclick="go('workbench')">进入试验工作台 →</button>
+          </div>
+        </div>
+
+        <div class="note">Mock 说明：侧栏已隐藏「气象与环境 / 土壤数据 / 地理与影像 / 种质资源」与「无人机影像服务」；「试验管理」下直接列出具体试验，点击进入对应工作台。</div>
+      </div>
+
+      <!-- Agent助手 -->
+      <div class="assistant" id="asst-trials">
+        <div class="asst-head"><span class="dot"></span><b>Agent助手</b><span class="act" onclick="hideAsst('trials')">收起 »</span></div>
+        <div class="asst-msgs">
+          <div class="bubble bot">你好，我是 Agent助手。可以查询无人机正射影像的拍摄日期、覆盖小区与影像详情，也可以按你的描述定位地块。</div>
+          <div class="bubble me">这次试验有哪些日期的正射影像？</div>
+          <div class="bubble bot">「2025年水稻抗旱试验」共有 50 个观测日匹配到正射影像，最早 2025-06-17，最晚 2025-09-08。</div>
+          <div class="bubble me">P03 在 08-14 有影像吗？</div>
+          <div class="bubble bot">有。P03 位于 block 1，08-14 的正射影像已覆盖该小区，可在工作台中查看叠加结果。</div>
+        </div>
+        <div class="chips"><span class="chip">最近一次影像日期</span><span class="chip">P03 影像覆盖</span><span class="chip">按日期列出影像</span></div>
+        <div class="composer"><span>询问影像日期、覆盖情况…</span><span class="send">➤</span></div>
+      </div>
+      <div class="asst-rail" id="rail-trials" onclick="showAsst('trials')"><span>Agent助手</span></div>
+    </div>
+
+    <!-- ══════════ 工作台 ══════════ -->
+    <div class="view" id="view-workbench">
+      <div class="scrolly" style="gap:12px">
+        <div class="ws-head">
+          <div>
+            <span class="back" onclick="go('trials')">← 返回试验管理</span>
+            <h1>2025年水稻抗旱试验</h1>
+            <div class="ws-meta"><span class="tag green">水稻</span><span class="tag">武汉水稻抗旱试验基地</span><span class="tag">观测中</span></div>
+          </div>
+          <div class="ws-range">2025-06-17 → 2025-09-08</div>
+        </div>
+
+        <div class="ws-cards">
+          <div class="ws-card">
+            <div class="label">性状 <span>→</span></div>
+            <div class="val">7<small> 类</small></div>
+            <div class="sub">50 个观测日 · 17,850 条记录</div>
+          </div>
+          <div class="ws-card placeholder">
+            <div class="label">种养措施 <span>待接入</span></div>
+            <div class="val">接口完善后展示灌溉、施肥、喷药等农事记录</div>
+          </div>
+          <div class="ws-card">
+            <div class="label">气象 <span>→</span></div>
+            <div class="val">28.6<small> °C</small></div>
+            <div class="sub">试验期均温 · 累计降水 512 mm</div>
+          </div>
+          <div class="ws-card">
+            <div class="label">土壤 <span>→</span></div>
+            <div class="val">黄褐土</div>
+            <div class="sub">淋溶土 · 覆盖 51 个小区</div>
+          </div>
+        </div>
+
+        <div class="ws-main">
+          <div class="ws-map">
+            <div class="ws-toolbar">
+              <b>无人机正射影像 · 小区数据叠加</b>
+              <span class="layer on">真彩色</span>
+              <span class="layer">卷叶评分</span>
+              <span class="layer">总生物量</span>
+              <span class="layer">地上生物量</span>
+              <span class="layer">生物量密度</span>
+              <span class="layer">含水量</span>
+              <span class="layer">单位面积含水量</span>
+              <span class="layer">总含水量</span>
+            </div>
+            <div class="mapwrap">
+              <span class="stamp">2025-08-14 · 51 plots</span>
+              <svg viewBox="0 0 900 430" id="mapSvg"></svg>
+            </div>
+          </div>
+        </div>
+
+        <div class="timeline">
+          <div class="tl-head"><span>观测时间轴</span><span>2025-08-14</span></div>
+          <div class="tl-track"><i></i><b></b></div>
+          <div class="tl-days"><span>06-17</span><span>07-02</span><span>07-17</span><span>08-01</span><span>08-14</span><span>08-29</span><span>09-08</span></div>
+        </div>
+
+        <div class="inspector">
+          <div class="ins-top">
+            <div>
+              <h3>小区 P03</h3>
+              <div class="pos">block 1 · 第 1 行 第 3 列 · 20.97 m²</div>
+            </div>
+            <div class="kv2">
+              <b>土壤</b><span>黄褐土（淋溶土）</span>
+              <b>种质</b><span>暂未关联品种</span>
+              <b>观测日</b><span>2025-08-14</span>
+            </div>
+          </div>
+          <div class="ins-grid">
+            <div class="ind"><span>卷叶评分</span><i>2.4 级</i></div>
+            <div class="ind"><span>总生物量</span><i>18.6 g/plot</i></div>
+            <div class="ind"><span>地上生物量</span><i>1,284 g/m²</i></div>
+            <div class="ind"><span>生物量密度</span><i>1.5 kg/m³</i></div>
+            <div class="ind"><span>含水量</span><i>15.8 %</i></div>
+            <div class="ind"><span>单位面积含水量</span><i>44.0 g/m²</i></div>
+            <div class="ind" style="border:none"><span>总含水量</span><i>831.5 g</i></div>
+          </div>
+        </div>
+
+        <div class="note">Mock 说明：顶部 4 张卡片替换原「观测单元 / 关键影像日 / 观测记录 / 可叠加指标」，原底部「气象 / 土壤 / 种质资源 / 地理与影像」关联卡取消；「种养措施」暂无接口，保留占位；小区档案与时间轴保持原样（影像 → 时间轴 → 小区档案）。Agent助手按无人机正射影像只读接口调用。</div>
+      </div>
+
+      <div class="asst-rail show" id="rail-workbench" onclick="showAsst('workbench')"><span>Agent助手</span></div>
+      <div class="assistant" id="asst-workbench" style="display:none">
+        <div class="asst-head"><span class="dot"></span><b>Agent助手</b><span class="act" onclick="hideAsst('workbench')">收起 »</span></div>
+        <div class="asst-msgs">
+          <div class="bubble bot">已进入「2025年水稻抗旱试验」工作台，可以问我影像日期、覆盖小区或某个小区的影像情况。</div>
+        </div>
+        <div class="chips"><span class="chip">最近一次影像日期</span><span class="chip">P03 影像覆盖</span></div>
+        <div class="composer"><span>询问本次试验影像…</span><span class="send">➤</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="mockbar">Mock 预览 · 未改动正式页面</div>
+
+<script>
+  function go(view) {
+    document.querySelectorAll('.view').forEach(v => v.classList.remove('active'))
+    document.getElementById('view-' + view).classList.add('active')
+    document.getElementById('crumb').innerHTML = view === 'workbench'
+      ? '农业数据服务 / 试验管理 / <b>试验工作台</b>'
+      : '农业数据服务 / <b>试验管理</b>'
+    document.querySelectorAll('.sub .si').forEach(el => {
+      const key = el.dataset.view
+      el.classList.toggle('on', view === 'workbench' ? key === 'trial1' : key === 'trials')
+    })
+  }
+  function toggleTrialMenu() {
+    const menu = document.getElementById('trialMenu')
+    const hidden = menu.classList.toggle('hidden')
+    document.getElementById('trialCaret').textContent = hidden ? '▸' : '▾'
+    go('trials')
+  }
+  function toggleTrial(head) {
+    const body = head.nextElementSibling
+    const open = body.style.display !== 'none'
+    body.style.display = open ? 'none' : 'flex'
+    head.querySelector('.trial-toggle').textContent = open ? '展开 +' : '收起 −'
+  }
+  function showAsst(kind) {
+    document.getElementById('asst-' + kind).style.display = 'flex'
+    document.getElementById('rail-' + kind).classList.remove('show')
+  }
+  function hideAsst(kind) {
+    document.getElementById('asst-' + kind).style.display = 'none'
+    document.getElementById('rail-' + kind).classList.add('show')
+  }
+  // 生成小区多边形：block1 3×3 大方块，block2 3 行 × 14 列
+  (function drawPlots() {
+    const svg = document.getElementById('mapSvg')
+    const palette = ['#a9c4a0', '#b8cfa4', '#9dbb95', '#c3d6a8', '#8fae8d']
+    let html = '<rect width="900" height="430" fill="#dbe4cd"/>'
+    html += '<rect x="18" y="18" width="864" height="394" rx="6" fill="#d3ddc2" stroke="#c6d1b3"/>'
+    // block 1
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 3; c++) {
+        const x = 46 + c * 88, y = 58 + r * 66
+        html += `<rect x="${x}" y="${y}" width="80" height="58" rx="2" fill="${palette[(r * 3 + c) % 5]}" stroke="rgba(255,255,255,.7)" stroke-width="1"/>`
+      }
+    }
+    html += '<text x="46" y="48" font-size="10" fill="#5a6450" font-family="monospace">block 1 · 20.97 m²</text>'
+    // block 2
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 14; c++) {
+        const x = 330 + c * 38, y = 140 + r * 62
+        html += `<rect x="${x}" y="${y}" width="34" height="56" rx="2" fill="${palette[(r + c) % 5]}" stroke="rgba(255,255,255,.7)" stroke-width="1"/>`
+      }
+    }
+    html += '<text x="330" y="130" font-size="10" fill="#5a6450" font-family="monospace">block 2 · 3.38 m²</text>'
+    // 选中 P03
+    html += '<rect x="222" y="58" width="80" height="58" rx="2" fill="#cfe3c0" stroke="#1a1a2e" stroke-width="2.2"/>'
+    html += '<rect x="18" y="18" width="864" height="7" fill="#b9cfd4" opacity=".65"/>'
+    html += '<rect x="18" y="405" width="864" height="7" fill="#b9cfd4" opacity=".65"/>'
+    svg.innerHTML = html
+  })()
+</script>
+</body>
+</html>

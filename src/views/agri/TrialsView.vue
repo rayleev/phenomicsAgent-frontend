@@ -129,6 +129,8 @@
         卷叶评分为 RGB 模型预测，生物量 / 含水量为基于历史实测训练的模型预测；2025 年无人工实测标签。
       </div>
     </div>
+
+    <AgentAssistant context="试验管理" />
   </AgriLayout>
 </template>
 
@@ -136,6 +138,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AgriLayout from '../../components/agri/AgriLayout.vue'
+import AgentAssistant from '../../components/agri/AgentAssistant.vue'
 import {
   getObservationCount,
   getPlotCount,

@@ -14,46 +14,8 @@
       </button>
     </div>
 
-    <!-- Menu: 无人机影像服务 / 农业数据服务（知识库问答入口已隐藏） -->
+    <!-- Menu: 农业数据服务（无人机影像服务、知识库问答入口已隐藏） -->
     <div class="sidebar-menu">
-      <div class="menu-group">
-        <div
-          class="menu-item"
-          :class="{ active: route.path.startsWith('/imaging') }"
-          @click="toggleGroup('imaging')"
-        >
-          <span class="menu-icon">🛰</span>
-          <span class="menu-label">无人机影像服务</span>
-          <span class="menu-arrow" v-if="expandedGroups.imaging">▼</span>
-          <span class="menu-arrow" v-else>▶</span>
-        </div>
-        <div class="menu-subgroup" v-if="expandedGroups.imaging">
-          <router-link
-            to="/imaging/fields"
-            class="menu-sub-item"
-            :class="{ active: route.path === '/imaging/fields' }"
-            @click="$emit('close-mobile')"
-          >
-            <span class="menu-text">试验田管理</span>
-          </router-link>
-          <router-link
-            to="/imaging/parcel-timeline"
-            class="menu-sub-item"
-            :class="{ active: route.path === '/imaging/parcel-timeline' }"
-            @click="$emit('close-mobile')"
-          >
-            <span class="menu-text">地块时空管理</span>
-          </router-link>
-          <router-link
-            to="/imaging/map"
-            class="menu-sub-item"
-            :class="{ active: route.path === '/imaging/map' }"
-            @click="$emit('close-mobile')"
-          >
-            <span class="menu-text">卫星地图</span>
-          </router-link>
-        </div>
-      </div>
       <div class="menu-group">
         <div
           class="menu-item"
@@ -70,11 +32,34 @@
             :key="item.to"
             :to="item.to"
             class="menu-sub-item"
-            :class="{ active: isAgriActive(item) }"
+            :class="{ active: route.path === item.to }"
             @click="$emit('close-mobile')"
           >
             <span class="menu-text">{{ item.label }}</span>
           </router-link>
+
+          <div
+            class="menu-sub-item menu-sub-caret"
+            :class="{ active: route.path === '/agri/trials' }"
+            @click="onTrialsParent"
+          >
+            <span class="menu-text">试验管理</span>
+            <span class="menu-caret">{{ trialMenuOpen ? '▾' : '▸' }}</span>
+          </div>
+          <div class="trial-submenu" v-if="trialMenuOpen">
+            <router-link
+              v-for="t in trials"
+              :key="t.trialDbId"
+              :to="`/agri/trials/${t.trialDbId}`"
+              class="menu-sub-item trial-item"
+              :class="{ active: route.params.trialId === t.trialDbId }"
+              :title="t.trialName"
+              @click="$emit('close-mobile')"
+            >
+              <span class="menu-text">{{ t.trialName }}</span>
+            </router-link>
+            <div v-if="!trials.length" class="trial-empty">暂无试验</div>
+          </div>
         </div>
       </div>
     </div>
@@ -143,6 +128,7 @@ import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useChat } from '../composables/useChat'
 import { useAuth } from '../composables/useAuth'
+import { getTrials, type Trial } from '../api/agri'
 
 const props = defineProps<{
   collapsed: boolean
@@ -159,16 +145,24 @@ const expandedGroups = ref<Record<string, boolean>>({ imaging: true, agri: true 
 const router = useRouter()
 
 const agriItems = [
-  { to: '/agri/overview', label: '数据总览', match: '/agri/overview' },
-  { to: '/agri/trials', label: '试验管理', match: '/agri/trials' },
-  { to: '/agri/weather', label: '气象与环境', match: '/agri/weather' },
-  { to: '/agri/soil', label: '土壤数据', match: '/agri/soil' },
-  { to: '/agri/geo', label: '地理与影像', match: '/agri/geo' },
-  { to: '/agri/germplasm', label: '种质资源', match: '/agri/germplasm' },
+  { to: '/agri/overview', label: '数据总览' },
 ]
 
-function isAgriActive(item: { to: string; match: string }) {
-  return route.path === item.to || route.path.startsWith(item.match + '/')
+// 试验子菜单：直接列出具体试验，点击进入对应工作台
+const trials = ref<Trial[]>([])
+const trialMenuOpen = ref(true)
+
+async function loadTrials() {
+  try {
+    trials.value = await getTrials()
+  } catch {
+    trials.value = []
+  }
+}
+
+function onTrialsParent() {
+  trialMenuOpen.value = !trialMenuOpen.value
+  router.push('/agri/trials')
 }
 
 function toggleGroup(group: string) {
@@ -269,6 +263,7 @@ watch(
 onMounted(() => {
   document.addEventListener('click', onUserMenuDocClick)
   document.addEventListener('keydown', onUserMenuDocClickKey)
+  loadTrials()
 })
 
 onUnmounted(() => {
@@ -375,6 +370,25 @@ function onUserMenuDocClickKey(e: KeyboardEvent) {
 .menu-sub-item:hover { background: var(--rice-dark); color: var(--ink); }
 .menu-sub-item.active { background: var(--celadon-pale); color: var(--celadon); font-weight: 600; }
 .menu-text { overflow: hidden; }
+
+/* 试验管理下的具体试验：缩进一级，体现层级 */
+.menu-sub-caret { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.menu-caret { font-size: 9px; color: var(--faint); }
+.trial-submenu { margin: 2px 0 4px 12px; border-left: 1px solid var(--border-light); }
+.trial-item { padding-left: 14px; font-size: 12px; position: relative; }
+.trial-item .menu-text { white-space: nowrap; text-overflow: ellipsis; }
+.trial-item::before {
+  content: '';
+  position: absolute;
+  left: 7px;
+  top: 50%;
+  width: 3px;
+  height: 3px;
+  margin-top: -1.5px;
+  border-radius: 50%;
+  background: var(--border);
+}
+.trial-empty { padding: 6px 14px; font-size: 11px; color: var(--faint); }
 
 /* Sessions */
 .sidebar-sessions {

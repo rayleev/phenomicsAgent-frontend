@@ -29,22 +29,25 @@
         </div>
 
         <template v-else>
-          <div class="ag-stat-row ag-ws-stats">
-            <div class="ag-stat">
-              <div class="s-label">观测单元</div>
-              <div class="s-value">{{ dataset!.plots.length }}<small> plot</small></div>
+          <div class="ag-ws-cards">
+            <div class="ag-ws-card">
+              <div class="c-head"><span>性状</span></div>
+              <div class="c-value">{{ AGRI_TRAITS.length }}<small> 类</small></div>
+              <div class="c-sub">{{ dataset!.dates.length }} 个观测日 · {{ fmtNum(dataset!.observations) }} 条记录</div>
             </div>
-            <div class="ag-stat">
-              <div class="s-label">关键影像日</div>
-              <div class="s-value">{{ dataset!.dates.length }}<small> 天</small></div>
+            <div class="ag-ws-card muted">
+              <div class="c-head"><span>种养措施</span><span class="c-tag">待接入</span></div>
+              <div class="c-placeholder">接口完善后展示灌溉、施肥、喷药等农事记录</div>
             </div>
-            <div class="ag-stat">
-              <div class="s-label">观测记录</div>
-              <div class="s-value">{{ fmtNum(dataset!.observations) }}<small> 条</small></div>
+            <div class="ag-ws-card clickable" @click="goRelated('weather')">
+              <div class="c-head"><span>气象</span><span class="c-go">→</span></div>
+              <div class="c-value">{{ periodAvgT }}<small> °C</small></div>
+              <div class="c-sub">试验期均温 · 累计降水 {{ periodRain }} mm</div>
             </div>
-            <div class="ag-stat">
-              <div class="s-label">可叠加指标</div>
-              <div class="s-value">{{ AGRI_TRAITS.length }}<small> 项</small></div>
+            <div class="ag-ws-card clickable" @click="goRelated('soil')">
+              <div class="c-head"><span>土壤</span><span class="c-go">→</span></div>
+              <div class="c-value">{{ soilMain }}</div>
+              <div class="c-sub">{{ soilOrder }} · 覆盖 {{ soilPlots.length }} 个小区</div>
             </div>
           </div>
 
@@ -271,39 +274,14 @@
             </section>
           </div>
 
-          <div class="ag-related-grid">
-            <div class="ag-related-card">
-              <div class="ag-rel-head"><span class="ag-rel-title">气象</span></div>
-              <div class="ag-rel-value">{{ periodDays }}<small> 天</small></div>
-              <div class="ag-rel-note">试验期均温 {{ periodAvgT }}°C · 累计降水 {{ periodRain }} mm</div>
-              <button class="ag-btn sm" @click="goRelated('weather')">查看气象数据 →</button>
-            </div>
-            <div class="ag-related-card">
-              <div class="ag-rel-head"><span class="ag-rel-title">土壤</span></div>
-              <div class="ag-rel-value">{{ soilPlots.length }}<small> 小区</small></div>
-              <div class="ag-rel-note">{{ soilNote }}</div>
-              <button class="ag-btn sm" @click="goRelated('soil')">查看土壤数据 →</button>
-            </div>
-            <div class="ag-related-card">
-              <div class="ag-rel-head"><span class="ag-rel-title">种质资源</span></div>
-              <div class="ag-rel-value">{{ fmtNum(germTotal) }}<small> 份</small></div>
-              <div class="ag-rel-note">按作物关联，暂未关联小区品种</div>
-              <button class="ag-btn sm" @click="goRelated('germplasm')">查看种质资源 →</button>
-            </div>
-            <div class="ag-related-card">
-              <div class="ag-rel-head"><span class="ag-rel-title">地理与影像</span></div>
-              <div class="ag-rel-value">{{ regionChain.length }}<small> 级行政区</small></div>
-              <div class="ag-rel-note">{{ geoNote }}</div>
-              <button class="ag-btn sm" @click="goRelated('geo')">查看地理影像 →</button>
-            </div>
-          </div>
-
           <div class="ag-foot-note">
             无人机正射影像为示意底图；卷叶评分为 RGB 模型预测，生物量与含水量为基于历史实测训练的模型预测。
           </div>
         </template>
       </template>
     </div>
+
+    <AgentAssistant :context="title" />
   </AgriLayout>
 </template>
 
@@ -311,11 +289,10 @@
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AgriLayout from '../../components/agri/AgriLayout.vue'
+import AgentAssistant from '../../components/agri/AgentAssistant.vue'
 import Sparkline from '../../components/agri/Sparkline.vue'
 import {
   AGRI_TRAITS,
-  getEcoZones,
-  getGermplasmTotal,
   getLocations,
   getSoilAtPlots,
   getStudies,
@@ -323,10 +300,7 @@ import {
   getTrials,
   getWeatherDaily,
   getWeatherStation,
-  locateRegion,
-  type EcoZone,
   type Plot,
-  type Region,
   type SoilAtPlot,
   type Study,
   type StudyDataset,
@@ -351,9 +325,6 @@ const study = ref<Study | null>(null)
 const dataset = ref<StudyDataset | null>(null)
 const soilPlots = ref<SoilAtPlot[]>([])
 const weather = ref<WeatherDaily[]>([])
-const ecoZones = ref<EcoZone[]>([])
-const regionChain = ref<Region[]>([])
-const germTotal = ref(0)
 const locationCoords = ref<[number, number] | null>(null)
 
 const selectedCode = ref('')
@@ -757,27 +728,25 @@ const periodRain = computed(() => {
   if (!periodDays.value) return '—'
   return periodWeather.value.reduce((a, d) => a + d.precip, 0).toFixed(0)
 })
-const soilNote = computed(() => {
+// 卡片展示：覆盖小区数最多的亚类 / 土纲
+const soilMain = computed(() => {
   const counts = new Map<string, number>()
   soilPlots.value.forEach((s) => {
     if (s.subclass_name) counts.set(s.subclass_name, (counts.get(s.subclass_name) || 0) + 1)
   })
-  const text = [...counts.entries()].map(([name, n]) => `${name} ${n}`).join(' · ')
-  return text || '暂无土壤采样数据'
+  const top = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]
+  return top ? top[0] : '暂无土壤分类'
 })
-const geoNote = computed(() => {
-  const zone = ecoZones.value.find((z) => {
-    const lv1 = regionChain.value.find((r) => r.level === 1)
-    return lv1 ? z.climate_desc.includes(lv1.code) : false
-  })
-  return `${locationName.value}${zone ? ' · ' + zone.name : ''}`
+const soilOrder = computed(() => {
+  const order = soilPlots.value.find((s) => s.order_name)?.order_name
+  return order || '暂无土壤采样'
 })
 
 function setLayer(key: LayerKey) {
   activeLayer.value = key
 }
 
-function goRelated(kind: 'weather' | 'soil' | 'germplasm' | 'geo') {
+function goRelated(kind: 'weather' | 'soil') {
   if (!study.value) return
   setContextTrial({
     id: route.params.trialId as string,
@@ -802,16 +771,14 @@ async function load() {
   resetZoom()
   try {
     const id = String(route.params.trialId || '')
-    const [trials, studies, locations, zones] = await Promise.all([
+    const [trials, studies, locations] = await Promise.all([
       getTrials(),
       getStudies(),
       getLocations(),
-      getEcoZones(),
     ])
     trial.value = trials.find((t) => t.trialDbId === id) || null
     study.value =
       studies.find((s) => s.studyDbId === id) || studies.find((s) => s.trialDbId === id) || null
-    ecoZones.value = zones
 
     const loc = locations.find((l) => l.locationDbId === study.value?.locationDbId)
     const coords = loc?.coordinates?.geometry?.coordinates
@@ -828,18 +795,11 @@ async function load() {
     }
 
     try {
-      const cropName = crop.value || undefined
-      const [soil, stationRow, germ, chain] = await Promise.all([
+      const [soil, stationRow] = await Promise.all([
         getSoilAtPlots(id),
         getWeatherStation(),
-        getGermplasmTotal(cropName),
-        locationCoords.value
-          ? locateRegion(locationCoords.value[1], locationCoords.value[0])
-          : Promise.resolve<Region[]>([]),
       ])
       soilPlots.value = soil
-      germTotal.value = germ
-      regionChain.value = chain
       if (stationRow && study.value) {
         weather.value = await getWeatherDaily(
           stationRow.station_id,
