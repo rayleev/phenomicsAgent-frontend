@@ -124,6 +124,26 @@
                       opacity=".3"
                     />
 
+                    <g v-for="b in layout.blockBoxes" :key="`blk${b.key}`" pointer-events="none">
+                      <rect
+                        :x="b.x"
+                        :y="b.y"
+                        :width="b.w"
+                        :height="b.h"
+                        rx="8"
+                        :fill="b.color"
+                        fill-opacity=".07"
+                        :stroke="b.color"
+                        stroke-opacity=".8"
+                        stroke-width="1.2"
+                        stroke-dasharray="6 4"
+                      />
+                      <rect :x="b.x + 4" :y="b.y + 4" :width="b.labelWidth" height="14" rx="3" :fill="b.color" />
+                      <text :x="b.x + 9" :y="b.y + 14" font-family="monospace" font-size="9" fill="#fff">
+                        {{ b.label }}
+                      </text>
+                    </g>
+
                     <g v-for="s in layout.shapes" :key="s.plot.code">
                       <polygon
                         class="ag-plot-shape"
@@ -149,19 +169,6 @@
                         <tspan dx="3" font-size="7.5" fill="rgba(20,32,18,.48)">{{ s.areaText }}</tspan>
                       </text>
                     </g>
-
-                    <text
-                      v-for="b in layout.blockLabels"
-                      :key="b.text"
-                      :x="b.x"
-                      :y="b.y"
-                      font-family="monospace"
-                      font-size="10"
-                      fill="#6f7a63"
-                      pointer-events="none"
-                    >
-                      {{ b.text }}
-                    </text>
                   </svg>
                 </div>
 
@@ -518,7 +525,16 @@ const layout = computed(() => {
         code: string
         areaText: string
       }>,
-      blockLabels: [] as Array<{ text: string; x: number; y: number }>,
+      blockBoxes: [] as Array<{
+        key: string
+        x: number
+        y: number
+        w: number
+        h: number
+        label: string
+        labelWidth: number
+        color: string
+      }>,
     }
   }
   const W = 900
@@ -598,21 +614,41 @@ const layout = computed(() => {
       labelY: cy + 3,
       showLabel: dw > 24 && dh > 14,
       code: p.code.replace(/^[A-Za-z]+/, ''),
-      areaText: `${p.areaSqm} m²`,
+      areaText: `(${p.areaSqm} m²)`,
     }
   })
 
-  const blockLabels: Array<{ text: string; x: number; y: number }> = []
-  blocks.forEach((list, key) => {
-    const cs = raw
-      .filter((r) => (r.p.block || '—') === key)
-      .map((r) => proj(r.x, r.y))
-    const bx = Math.min(...cs.map((c) => c[0]))
-    const by = Math.min(...cs.map((c) => c[1]))
-    blockLabels.push({ text: `block ${key}`, x: Math.max(20, bx - 30), y: Math.max(32, by - 8) })
+  // 每个 block 描一圈虚线外框 + 角标：相邻 block 的小区紧挨时，仅靠白色小区描边难以区分
+  const BLOCK_COLORS = ['#4f6f52', '#8a6d3b', '#33687a', '#7a4b5e', '#5b5b8a', '#6f6f3f']
+  const blockBoxes = [...blocks.keys()].map((key, i) => {
+    const list = raw.filter((r) => (r.p.block || '—') === key)
+    let x1 = Infinity
+    let y1 = Infinity
+    let x2 = -Infinity
+    let y2 = -Infinity
+    list.forEach((r) => {
+      const [ax, ay] = proj(r.x - r.w / 2, r.y - r.h / 2)
+      const [ex, ey] = proj(r.x + r.w / 2, r.y + r.h / 2)
+      x1 = Math.min(x1, ax)
+      y1 = Math.min(y1, ay)
+      x2 = Math.max(x2, ex)
+      y2 = Math.max(y2, ey)
+    })
+    const pad = 8
+    const label = `block ${key}`
+    return {
+      key,
+      x: x1 - pad,
+      y: y1 - pad,
+      w: x2 - x1 + pad * 2,
+      h: y2 - y1 + pad * 2,
+      label,
+      labelWidth: label.length * 5.6 + 10,
+      color: BLOCK_COLORS[i % BLOCK_COLORS.length],
+    }
   })
 
-  return { shapes, blockLabels }
+  return { shapes, blockBoxes }
 })
 
 /* ── 缩放 / 平移交互 ── */
