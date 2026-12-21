@@ -130,18 +130,14 @@
                         :y="b.y"
                         :width="b.w"
                         :height="b.h"
-                        rx="8"
+                        rx="6"
                         :fill="b.color"
-                        fill-opacity=".07"
+                        fill-opacity=".06"
                         :stroke="b.color"
-                        stroke-opacity=".8"
+                        stroke-opacity=".85"
                         stroke-width="1.2"
                         stroke-dasharray="6 4"
                       />
-                      <rect :x="b.x + 4" :y="b.y + 4" :width="b.labelWidth" height="14" rx="3" :fill="b.color" />
-                      <text :x="b.x + 9" :y="b.y + 14" font-family="monospace" font-size="9" fill="#fff">
-                        {{ b.label }}
-                      </text>
                     </g>
 
                     <g v-for="s in layout.shapes" :key="s.plot.code">
@@ -167,6 +163,22 @@
                       >
                         <tspan>{{ s.code }}</tspan>
                         <tspan dx="3" font-size="7.5" fill="rgba(20,32,18,.48)">{{ s.areaText }}</tspan>
+                      </text>
+                    </g>
+
+                    <!-- block 角标最后绘制，保证始终压在小区图层之上，不会被重叠地块遮挡 -->
+                    <g v-for="b in layout.blockBoxes" :key="`blklabel${b.key}`" pointer-events="none">
+                      <rect
+                        :x="b.x + 3"
+                        :y="b.y + 3"
+                        :width="b.labelWidth"
+                        height="13"
+                        rx="3"
+                        :fill="b.color"
+                        fill-opacity=".92"
+                      />
+                      <text :x="b.x + 8" :y="b.y + 12.5" font-family="monospace" font-size="9" fill="#fff">
+                        {{ b.label }}
                       </text>
                     </g>
                   </svg>
@@ -543,58 +555,76 @@ const layout = computed(() => {
   const R = 26
   const T = 40
   const B = 34
-  const lat0 = plots.reduce((a, p) => a + p.lat, 0) / plots.length
-  const mx = 111320 * Math.cos((lat0 * Math.PI) / 180)
-  const my = 110540
-
   const blocks = new Map<string, Plot[]>()
   plots.forEach((p) => {
     const key = p.block || '—'
     blocks.set(key, [...(blocks.get(key) || []), p])
   })
 
-  // 相邻小区的经纬度只差几厘米（定位抖动），直接取中位差会退化成抖动值；
-  // 先按 0.5 m 聚类还原真实网格线，再取平均格距作为小区尺寸。
-  function axisStep(values: number[], tol: number) {
-    const uniq = [...new Set(values.map((v) => +v.toFixed(7)))].sort((a, b) => a - b)
-    const groups: number[][] = []
-    for (const v of uniq) {
-      const last = groups[groups.length - 1]
-      if (last && v - last[last.length - 1] < tol) last.push(v)
-      else groups.push([v])
+  // 后端 geoCoordinates 为空时会被解析成 0：此时改用 positionCoordinateX/Y（全局行/列号，X=行、Y=列）
+  // 直接铺网格，避免所有小区叠在原点。
+  const hasGeo = plots.some((p) => p.lat !== 0 || p.lon !== 0)
+
+  let raw: Array<{ p: Plot; x: number; y: number; w: number; h: number }>
+  let proj: (x: number, y: number) => [number, number]
+  let scale = 1
+
+  if (!hasGeo) {
+    const maxRow = Math.max(...plots.map((p) => p.row))
+    const maxCol = Math.max(...plots.map((p) => p.col))
+    // 画布横向更宽，行号铺在 x 轴、列号铺在 y 轴，格子能更大
+    const cell = Math.min((W - L - R) / maxRow, (H - T - B) / maxCol)
+    const offX = L + ((W - L - R) - maxRow * cell) / 2
+    const offY = T + ((H - T - B) - maxCol * cell) / 2
+    // 0.9 给相邻小区留缝，保证格子之间可见分隔
+    scale = cell
+    proj = (row, col) => [offX + (row - 0.5) * cell, offY + (col - 0.5) * cell]
+    raw = plots.map((p) => ({ p, x: p.row, y: p.col, w: 0.9, h: 0.9 }))
+  } else {
+    const lat0 = plots.reduce((a, p) => a + p.lat, 0) / plots.length
+    const mx = 111320 * Math.cos((lat0 * Math.PI) / 180)
+    const my = 110540
+
+    // 相邻小区的经纬度只差几厘米（定位抖动），直接取中位差会退化成抖动值；
+    // 先按 0.5 m 聚类还原真实网格线，再取平均格距作为小区尺寸。
+    function axisStep(values: number[], tol: number) {
+      const uniq = [...new Set(values.map((v) => +v.toFixed(7)))].sort((a, b) => a - b)
+      const groups: number[][] = []
+      for (const v of uniq) {
+        const last = groups[groups.length - 1]
+        if (last && v - last[last.length - 1] < tol) last.push(v)
+        else groups.push([v])
+      }
+      const centers = groups.map((g) => g.reduce((a, b) => a + b, 0) / g.length)
+      return centers.length > 1
+        ? (centers[centers.length - 1] - centers[0]) / (centers.length - 1)
+        : 0
     }
-    const centers = groups.map((g) => g.reduce((a, b) => a + b, 0) / g.length)
-    return centers.length > 1
-      ? (centers[centers.length - 1] - centers[0]) / (centers.length - 1)
-      : 0
+
+    // 0.92 给相邻小区留出可见间隔
+    const dims = new Map<string, { w: number; h: number }>()
+    blocks.forEach((list, key) => {
+      const wM = (axisStep(list.map((p) => p.lat), 5e-6) * my || 3) * 0.92
+      const hM = (axisStep(list.map((p) => p.lon), 5e-6) * mx || 3) * 0.92
+      dims.set(key, { w: wM, h: hM })
+    })
+
+    raw = plots.map((p) => {
+      const d = dims.get(p.block || '—') || { w: 3, h: 3 }
+      return { p, x: p.lat * my, y: -p.lon * mx, w: d.w, h: d.h }
+    })
+
+    const minX = Math.min(...raw.map((r) => r.x - r.w / 2))
+    const maxX = Math.max(...raw.map((r) => r.x + r.w / 2))
+    const minY = Math.min(...raw.map((r) => r.y - r.h / 2))
+    const maxY = Math.max(...raw.map((r) => r.y + r.h / 2))
+    const spanX = Math.max(1e-6, maxX - minX)
+    const spanY = Math.max(1e-6, maxY - minY)
+    scale = Math.min((W - L - R) / spanX, (H - T - B) / spanY)
+    const offX = L + ((W - L - R) - spanX * scale) / 2
+    const offY = T + ((H - T - B) - spanY * scale) / 2
+    proj = (x, y) => [offX + (x - minX) * scale, offY + (y - minY) * scale]
   }
-
-  // 0.92 给相邻小区留出可见间隔
-  const dims = new Map<string, { w: number; h: number }>()
-  blocks.forEach((list, key) => {
-    const wM = (axisStep(list.map((p) => p.lat), 5e-6) * my || 3) * 0.92
-    const hM = (axisStep(list.map((p) => p.lon), 5e-6) * mx || 3) * 0.92
-    dims.set(key, { w: wM, h: hM })
-  })
-
-  const raw = plots.map((p) => {
-    const d = dims.get(p.block || '—') || { w: 3, h: 3 }
-    return { p, x: p.lat * my, y: -p.lon * mx, w: d.w, h: d.h }
-  })
-
-  const minX = Math.min(...raw.map((r) => r.x - r.w / 2))
-  const maxX = Math.max(...raw.map((r) => r.x + r.w / 2))
-  const minY = Math.min(...raw.map((r) => r.y - r.h / 2))
-  const maxY = Math.max(...raw.map((r) => r.y + r.h / 2))
-  const spanX = Math.max(1e-6, maxX - minX)
-  const spanY = Math.max(1e-6, maxY - minY)
-  const scale = Math.min((W - L - R) / spanX, (H - T - B) / spanY)
-  const offX = L + ((W - L - R) - spanX * scale) / 2
-  const offY = T + ((H - T - B) - spanY * scale) / 2
-  const proj = (x: number, y: number): [number, number] => [
-    offX + (x - minX) * scale,
-    offY + (y - minY) * scale,
-  ]
 
   const shapes = raw.map(({ p, x, y, w, h }, index) => {
     const [cx, cy] = proj(x, y)
@@ -614,7 +644,8 @@ const layout = computed(() => {
       labelY: cy + 3,
       showLabel: dw > 24 && dh > 14,
       code: p.code.replace(/^[A-Za-z]+/, ''),
-      areaText: `(${p.areaSqm} m²)`,
+      // 2026 两个试验库里没有面积，显示 0 m² 会误导，直接不展示
+      areaText: p.areaSqm > 0 ? `(${p.areaSqm} m²)` : '',
     }
   })
 
@@ -634,14 +665,14 @@ const layout = computed(() => {
       x2 = Math.max(x2, ex)
       y2 = Math.max(y2, ey)
     })
-    const pad = 8
+    // 外框严格贴合小区外沿，不加 padding，避免相邻 block 的外框互相压盖
     const label = `block ${key}`
     return {
       key,
-      x: x1 - pad,
-      y: y1 - pad,
-      w: x2 - x1 + pad * 2,
-      h: y2 - y1 + pad * 2,
+      x: x1,
+      y: y1,
+      w: x2 - x1,
+      h: y2 - y1,
       label,
       labelWidth: label.length * 5.6 + 10,
       color: BLOCK_COLORS[i % BLOCK_COLORS.length],
