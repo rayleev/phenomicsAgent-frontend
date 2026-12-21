@@ -145,7 +145,8 @@
                         fill="rgba(20,32,18,.62)"
                         pointer-events="none"
                       >
-                        {{ s.code }}
+                        <tspan>{{ s.code }}</tspan>
+                        <tspan dx="3" font-size="7.5" fill="rgba(20,32,18,.48)">{{ s.areaText }}</tspan>
                       </text>
                     </g>
 
@@ -515,6 +516,7 @@ const layout = computed(() => {
         labelY: number
         showLabel: boolean
         code: string
+        areaText: string
       }>,
       blockLabels: [] as Array<{ text: string; x: number; y: number }>,
     }
@@ -596,6 +598,7 @@ const layout = computed(() => {
       labelY: cy + 3,
       showLabel: dw > 24 && dh > 14,
       code: p.code.replace(/^[A-Za-z]+/, ''),
+      areaText: `${p.areaSqm} m²`,
     }
   })
 
