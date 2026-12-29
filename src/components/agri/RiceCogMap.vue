@@ -1,0 +1,387 @@
+<template>
+  <div ref="mapEl" class="rice-cog-map"></div>
+</template>
+
+<script setup lang="ts">
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import Map from 'ol/Map'
+import View from 'ol/View'
+import ScaleLine from 'ol/control/ScaleLine'
+import GeoTIFFSource from 'ol/source/GeoTIFF'
+import WebGLTileLayer from 'ol/layer/WebGLTile'
+import VectorLayer from 'ol/layer/Vector'
+import VectorSource from 'ol/source/Vector'
+import Feature from 'ol/Feature'
+import Polygon from 'ol/geom/Polygon'
+import Style from 'ol/style/Style'
+import Fill from 'ol/style/Fill'
+import Stroke from 'ol/style/Stroke'
+import Text from 'ol/style/Text'
+import { cogUrl, type StacItem } from '../../composables/useRiceImagery'
+
+export interface RiceCogPlot {
+  code: string
+  labelCode: string
+  areaText: string
+  block: string
+  item?: StacItem
+  lon: number
+  lat: number
+  fill: string
+  selected: boolean
+  showLabel: boolean
+  compact: boolean
+}
+
+const props = defineProps<{
+  plots: RiceCogPlot[]
+  date: string
+  imageryEnabled: boolean
+  imageryAvailable: boolean
+  layerDimmed: boolean
+}>()
+
+const emit = defineEmits<{
+  select: [code: string]
+  status: [payload: { text: string; ready: number; failed: number; total: number }]
+  ready: [controller: { zoomIn: () => void; zoomOut: () => void; reset: () => void }]
+}>()
+
+const mapEl = ref<HTMLDivElement | null>(null)
+
+/*
+ * COG 自带 ModelTiepoint/ModelPixelScale（WGS84 经纬度），但缺 GeoKey，
+ * 因此显式告诉 OL 使用 EPSG:4326。矢量小区同样直接使用经纬度，避免再引入
+ * 局部投影和运行时仿射改写。视图旋转 90°，沿用工作台“北朝右”的显示口径。
+ */
+const referenceCoords = props.plots.flatMap((p) => {
+  if (p.item) {
+    return [
+      [p.item.min_lon, p.item.min_lat],
+      [p.item.max_lon, p.item.max_lat],
+    ] as Array<[number, number]>
+  }
+  return [[p.lon, p.lat] as [number, number]]
+})
+const minLon = referenceCoords.length ? Math.min(...referenceCoords.map(([lon]) => lon)) : 0
+const maxLon = referenceCoords.length ? Math.max(...referenceCoords.map(([lon]) => lon)) : 1
+const minLat = referenceCoords.length ? Math.min(...referenceCoords.map(([, lat]) => lat)) : 0
+const maxLat = referenceCoords.length ? Math.max(...referenceCoords.map(([, lat]) => lat)) : 1
+// COG 带 ModelTiepoint + ModelPixelScale，实际声明为 WGS84 经纬度影像；
+// 缺少 GeoKey 时 OL 无法自行识别，因此显式指定 EPSG:4326。
+const projection = 'EPSG:4326'
+
+/**
+ * 自定义 loader 仅负责让 OL/geotiff.js 的 Range 请求走同源代理，
+ * 避免把 Silo 长期凭据或 CORS 依赖暴露给浏览器。
+ */
+async function cogLoader(url: string, headers: HeadersInit | undefined, signal: AbortSignal | undefined) {
+  return fetch(url, { headers, signal })
+}
+
+let map: Map | null = null
+let vectorSource: VectorSource | null = null
+let vectorLayer: VectorLayer<VectorSource> | null = null
+let imageLayers: Array<{ layer: WebGLTileLayer; source: GeoTIFFSource; plot: RiceCogPlot }> = []
+let fitFrame = 0
+let statusTimer: ReturnType<typeof setTimeout> | null = null
+let statusState = { ready: 0, failed: 0, total: 0 }
+
+function hexToRgba(hex: string, alpha: number): string {
+  const value = hex.replace('#', '')
+  if (value.length !== 6) return hex
+  const r = Number.parseInt(value.slice(0, 2), 16)
+  const g = Number.parseInt(value.slice(2, 4), 16)
+  const b = Number.parseInt(value.slice(4, 6), 16)
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`
+}
+
+function plotStyle(feature: Feature): Style {
+  const plot = feature.get('plot') as RiceCogPlot
+  const selected = !!plot.selected
+  const fillAlpha = props.layerDimmed ? 0.55 : props.imageryEnabled ? 0.16 : 0.3
+  return new Style({
+    fill: new Fill({ color: hexToRgba(plot.fill, fillAlpha) }),
+    stroke: new Stroke({
+      color: selected ? '#1a1a2e' : 'rgba(255,255,255,0.82)',
+      width: selected ? 2.4 : 0.9,
+    }),
+    text: plot.showLabel ? new Text({
+      text: plot.compact
+        ? plot.labelCode
+        : `${plot.labelCode}${plot.areaText ? ` ${plot.areaText}` : ''}`,
+      font: plot.compact
+        ? '700 10px ui-monospace, SFMono-Regular, Menlo, monospace'
+        : '700 11px ui-monospace, SFMono-Regular, Menlo, monospace',
+      fill: new Fill({ color: '#16240f' }),
+      stroke: new Stroke({ color: 'rgba(255,255,255,0.92)', width: 3 }),
+      overflow: true,
+    }) : undefined,
+  })
+}
+
+function buildVectorLayer() {
+  vectorSource = new VectorSource()
+  vectorLayer = new VectorLayer({
+    source: vectorSource,
+    style: (feature) => plotStyle(feature as Feature),
+    updateWhileAnimating: true,
+    updateWhileInteracting: true,
+    zIndex: 10,
+  })
+  map?.addLayer(vectorLayer)
+  refreshFeatures()
+}
+
+function refreshFeatures() {
+  if (!vectorSource) return
+  vectorSource.clear(true)
+  for (const plot of props.plots) {
+    const item = plot.item
+    const ring = item
+      ? [
+        [item.min_lon, item.max_lat],
+        [item.max_lon, item.max_lat],
+        [item.max_lon, item.min_lat],
+        [item.min_lon, item.min_lat],
+      ]
+      : [
+        [plot.lon - 0.00001, plot.lat + 0.00001],
+        [plot.lon + 0.00001, plot.lat + 0.00001],
+        [plot.lon + 0.00001, plot.lat - 0.00001],
+        [plot.lon - 0.00001, plot.lat - 0.00001],
+      ]
+    const feature = new Feature({ geometry: new Polygon([ring]), plot })
+    feature.setId(plot.code)
+    vectorSource.addFeature(feature)
+  }
+  vectorSource.changed()
+}
+
+function emitStatus(text: string) {
+  emit('status', { text, ...statusState })
+}
+
+function scheduleStatus(text: string) {
+  if (statusTimer) clearTimeout(statusTimer)
+  statusTimer = setTimeout(() => emitStatus(text), 80)
+}
+
+function reportSourceState() {
+  const { ready, failed, total } = statusState
+  if (failed > 0) {
+    scheduleStatus(`${total - failed}/${total} 景可读取 · ${failed} 景失败`)
+  } else if (ready < total) {
+    scheduleStatus(`COG 高清影像加载中 ${ready}/${total}…`)
+  } else {
+    scheduleStatus('')
+  }
+}
+
+function clearImagery() {
+  for (const entry of imageLayers) {
+    map?.removeLayer(entry.layer)
+    entry.layer.dispose()
+  }
+  imageLayers = []
+}
+
+function rebuildImagery() {
+  clearImagery()
+  statusState = { ready: 0, failed: 0, total: 0 }
+  if (!props.imageryEnabled || !props.imageryAvailable || !props.date) {
+    emitStatus('')
+    return
+  }
+
+  const plots = props.plots.filter((p) => p.item)
+  statusState.total = plots.length
+  if (!plots.length) {
+    emitStatus('')
+    return
+  }
+
+  for (const plot of plots) {
+    const source = new GeoTIFFSource({
+      sources: [{
+        url: cogUrl(props.date, plot.code),
+        loader: cogLoader,
+        nodata: 0,
+      }],
+      convertToRGB: true,
+      interpolate: true,
+      transition: 0,
+      projection,
+      wrapX: false,
+    })
+    const layer = new WebGLTileLayer({
+      source,
+      opacity: props.layerDimmed ? 0.5 : 0.98,
+      zIndex: 1,
+    })
+
+    source.on('change', () => {
+      const state = source.getState()
+      if (state === 'ready') {
+        if (statusState.ready < statusState.total) {
+          statusState.ready += 1
+          reportSourceState()
+        }
+      } else if (state === 'error') {
+        statusState.failed += 1
+        const err = source.getError()
+        console.warn('[RiceCogMap] COG source failed', plot.code, props.date, err)
+        reportSourceState()
+      }
+    })
+
+    imageLayers.push({ layer, source, plot })
+    map?.addLayer(layer)
+  }
+  emitStatus(`COG 高清影像加载中 0/${plots.length}…`)
+}
+
+function fitToPlots() {
+  if (!map || !vectorSource) return
+  cancelAnimationFrame(fitFrame)
+  fitFrame = requestAnimationFrame(() => {
+    const extent = vectorSource?.getExtent()
+    if (!extent || !Number.isFinite(extent[0])) return
+    map?.getView().fit(extent, {
+      padding: [18, 22, 26, 42],
+      duration: 0,
+      maxZoom: 23,
+    })
+  })
+}
+
+function zoomBy(factor: number) {
+  const view = map?.getView()
+  if (!view) return
+  const zoom = view.getZoom() ?? 18
+  view.animate({ zoom: zoom + Math.log2(factor), duration: 160 })
+}
+
+let resizeObserver: ResizeObserver | null = null
+
+onMounted(async () => {
+  await nextTick()
+  if (!mapEl.value) return
+  map = new Map({
+    target: mapEl.value,
+    controls: [new ScaleLine({
+      units: 'metric',
+      minWidth: 72,
+      className: 'rice-cog-scale',
+    })],
+    view: new View({
+      projection,
+      center: [(minLon + maxLon) / 2, (minLat + maxLat) / 2],
+      zoom: 17,
+      minZoom: 15,
+      maxZoom: 25,
+      rotation: Math.PI / 2,
+    }),
+  })
+  buildVectorLayer()
+  map.updateSize()
+  rebuildImagery()
+  fitToPlots()
+  setTimeout(() => {
+    map?.updateSize()
+    fitToPlots()
+  }, 0)
+  resizeObserver = new ResizeObserver(() => {
+    map?.updateSize()
+  })
+  resizeObserver.observe(mapEl.value)
+
+  map.on('click', (event) => {
+    const feature = map?.forEachFeatureAtPixel(event.pixel, (f) => f)
+    const code = feature?.get('plot')?.code
+    if (code) emit('select', code)
+  })
+  map.getViewport().addEventListener('contextmenu', preventContextMenu)
+  emit('ready', {
+    zoomIn: () => zoomBy(1.4),
+    zoomOut: () => zoomBy(1 / 1.4),
+    reset: fitToPlots,
+  })
+})
+
+function preventContextMenu(e: Event) {
+  e.preventDefault()
+}
+
+watch(() => props.plots, () => {
+  refreshFeatures()
+  fitToPlots()
+})
+
+watch(
+  () => [props.date, props.imageryEnabled, props.imageryAvailable],
+  () => rebuildImagery()
+)
+
+watch(
+  () => [
+    props.layerDimmed,
+    props.plots.map((p) => `${p.code}:${p.selected}:${p.fill}:${p.showLabel}:${p.compact}`).join('|'),
+  ],
+  () => {
+    vectorSource?.changed()
+    for (const entry of imageLayers) entry.layer.setOpacity(props.layerDimmed ? 0.5 : 0.98)
+  }
+)
+
+onBeforeUnmount(() => {
+  if (statusTimer) clearTimeout(statusTimer)
+  resizeObserver?.disconnect()
+  cancelAnimationFrame(fitFrame)
+  map?.getViewport().removeEventListener('contextmenu', preventContextMenu)
+  clearImagery()
+  map?.setTarget(undefined)
+  map?.dispose()
+  map = null
+  vectorSource = null
+  vectorLayer = null
+})
+</script>
+
+<style scoped>
+.rice-cog-map {
+  width: 100%;
+  height: 500px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #dde5ce;
+  touch-action: none;
+}
+
+.rice-cog-map :deep(.ol-viewport) {
+  border-radius: 8px;
+}
+
+.rice-cog-map :deep(.rice-cog-scale.ol-control) {
+  left: 18px;
+  bottom: 16px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .78);
+  color: #203018;
+  font-size: 11px;
+  font-weight: 700;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, .8);
+}
+
+.rice-cog-map :deep(.rice-cog-scale .ol-scale-line-inner) {
+  border-color: #26381e;
+  color: #203018;
+}
+
+@media (max-width: 900px) {
+  .rice-cog-map {
+    height: 420px;
+  }
+}
+</style>

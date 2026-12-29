@@ -81,117 +81,46 @@
             </div>
 
             <div class="ag-ortho-wrap">
-              <div
-                ref="orthoEl"
-                class="ag-ortho"
-                :class="{ zoomed: orthoScale > 1, dragging }"
-                @wheel.prevent="onWheel"
-                @pointerdown="onPointerDown"
-                @pointermove="onPointerMove"
-                @pointerup="onPointerUp"
-                @pointercancel="onPointerUp"
-              >
-                <div class="ag-ortho-inner" :style="orthoTransform">
-                  <svg class="ag-ortho-map" viewBox="0 0 900 520" role="img" aria-label="无人机正射影像与小区叠加">
-                    <defs>
-                      <linearGradient id="agOrthoBg" x1="0" y1="0" x2="1" y2="1">
-                        <stop offset="0" stop-color="#e8edda" />
-                        <stop offset="1" stop-color="#d5dfc3" />
-                      </linearGradient>
-                    </defs>
-                    <rect width="900" height="520" fill="url(#agOrthoBg)" />
-                    <rect x="16" y="16" width="868" height="488" rx="8" fill="#dde5ce" stroke="#c9d3b8" />
-                    <rect x="16" y="16" width="868" height="8" fill="#b9cfd4" opacity=".7" />
-                    <rect x="16" y="496" width="868" height="8" fill="#b9cfd4" opacity=".7" />
-                    <line
-                      v-for="i in 9"
-                      :key="`hl${i}`"
-                      x1="34"
-                      :y1="42 + i * 44"
-                      x2="866"
-                      :y2="42 + i * 44"
-                      stroke="#c9d3b8"
-                      opacity=".45"
-                    />
-                    <line
-                      v-for="i in 5"
-                      :key="`vl${i}`"
-                      :x1="80 + i * 150"
-                      y1="34"
-                      :x2="80 + i * 150"
-                      y2="492"
-                      stroke="#cfd6c0"
-                      opacity=".3"
-                    />
-
-                    <g v-for="b in layout.blockBoxes" :key="`blk${b.key}`" pointer-events="none">
-                      <rect
-                        :x="b.x"
-                        :y="b.y"
-                        :width="b.w"
-                        :height="b.h"
-                        rx="6"
-                        :fill="b.color"
-                        fill-opacity=".06"
-                        :stroke="b.color"
-                        stroke-opacity=".85"
-                        stroke-width="1.2"
-                        stroke-dasharray="6 4"
-                      />
-                    </g>
-
-                    <g v-for="s in layout.shapes" :key="s.plot.code">
-                      <polygon
-                        class="ag-plot-shape"
-                        :points="s.points"
-                        :fill="fillOf(s.plot, s.index)"
-                        :stroke="s.plot.code === selectedCode ? '#1a1a2e' : 'rgba(255,255,255,.6)'"
-                        :stroke-width="s.plot.code === selectedCode ? 2.4 : 0.9"
-                        @click.stop="onPlotClick(s.plot.code)"
-                      >
-                        <title>{{ s.plot.code }} · block {{ s.plot.block }} · {{ layerName }}</title>
-                      </polygon>
-                      <text
-                        v-if="s.showLabel"
-                        :x="s.labelX"
-                        :y="s.labelY"
-                        text-anchor="middle"
-                        font-family="monospace"
-                        font-size="9.5"
-                        fill="rgba(20,32,18,.62)"
-                        pointer-events="none"
-                      >
-                        <tspan>{{ s.code }}</tspan>
-                        <tspan dx="3" font-size="7.5" fill="rgba(20,32,18,.48)">{{ s.areaText }}</tspan>
-                      </text>
-                    </g>
-
-                    <!-- block 角标最后绘制，保证始终压在小区图层之上，不会被重叠地块遮挡 -->
-                    <g v-for="b in layout.blockBoxes" :key="`blklabel${b.key}`" pointer-events="none">
-                      <rect
-                        :x="b.x + 3"
-                        :y="b.y + 3"
-                        :width="b.labelWidth"
-                        height="13"
-                        rx="3"
-                        :fill="b.color"
-                        fill-opacity=".92"
-                      />
-                      <text :x="b.x + 8" :y="b.y + 12.5" font-family="monospace" font-size="9" fill="#fff">
-                        {{ b.label }}
-                      </text>
-                    </g>
-                  </svg>
+              <div class="ag-ortho">
+                <RiceCogMap
+                  class="ag-rice-cog-map"
+                  :plots="cogPlots"
+                  :date="imageryHasDate ? currentDate : ''"
+                  :imagery-enabled="imageryEnabled"
+                  :imagery-available="imageryAvailable"
+                  :layer-dimmed="activeLayer !== 'rgb'"
+                  @select="onPlotClick"
+                  @status="onCogStatus"
+                  @ready="onCogReady"
+                />
+                <div
+                  class="ag-ortho-zoom"
+                >
+                  <button type="button" class="ag-oz-btn" title="放大" @click="cogZoomIn">＋</button>
+                  <button type="button" class="ag-oz-btn" title="缩小" @click="cogZoomOut">－</button>
+                  <button type="button" class="ag-oz-btn" title="复位" @click="cogReset">⟲</button>
+                  <button
+                    v-if="imageryAvailable"
+                    type="button"
+                    class="ag-oz-btn ag-oz-toggle"
+                    :class="{ active: imageryEnabled && activeLayer === 'rgb' }"
+                    title="叠加/隐藏当日无人机真彩色影像"
+                    @click="imageryEnabled = !imageryEnabled"
+                  >
+                    影
+                  </button>
                 </div>
-
-                <div class="ag-ortho-zoom">
-                  <button type="button" class="ag-oz-btn" title="放大" @click="zoomBy(1.25)">＋</button>
-                  <button type="button" class="ag-oz-btn" title="缩小" @click="zoomBy(0.8)">－</button>
-                  <button type="button" class="ag-oz-btn" title="复位" @click="resetZoom">⟲</button>
+                <div class="ag-ortho-stamp">
+                  {{ currentDate }} · {{ layerName }}<template v-if="cogStatus || imageryStamp"> · {{ cogStatus || imageryStamp }}</template>
                 </div>
-                <div class="ag-ortho-stamp">{{ currentDate }} · {{ layerName }}</div>
+                <div
+                  v-if="imageryServiceError"
+                  class="ag-ortho-img-status is-error"
+                >
+                  影像目录暂不可用
+                </div>
+                <div v-else-if="cogStatus || imageryStatusText" class="ag-ortho-img-status">{{ cogStatus || imageryStatusText }}</div>
                 <div class="ag-ortho-compass east" title="北向朝右">N</div>
-                <div class="ag-ortho-scale"><span></span>20 m</div>
               </div>
 
               <div class="ag-ortho-foot">
@@ -205,7 +134,15 @@
                     </div>
                   </template>
                   <div v-else class="ag-ortho-legend-note">
-                    示意正射底图 · 按小区真实经纬度排布，北向朝右
+                    <template v-if="imageryEnabled && imageryAvailable && imageryHasDate">
+                      无人机真彩色影像（{{ currentDate.slice(5) }}，{{ imageryLoadedCount }} 个小区）· 按真实经纬度叠加，北向朝右
+                    </template>
+                    <template v-else-if="imageryAvailable && !imageryHasDate">
+                      该日期无无人机影像 · 示意底图（影像覆盖 {{ imageryDateRange }}）
+                    </template>
+                    <template v-else>
+                      示意正射底图 · 按小区真实经纬度排布，北向朝右
+                    </template>
                   </div>
                 </div>
                 <div class="ag-ortho-hint">
@@ -307,7 +244,12 @@
           </div>
 
           <div class="ag-foot-note">
-            无人机正射影像为示意底图；卷叶评分为 RGB 模型预测，生物量与含水量为基于历史实测训练的模型预测。
+            <template v-if="imageryAvailable">
+              真彩色图层为无人机正射影像（2025-07-14 后，按小区真实坐标叠加）；卷叶评分为 RGB 模型预测，生物量与含水量为基于历史实测训练的模型预测。
+            </template>
+            <template v-else>
+              无人机正射影像为示意底图；卷叶评分为 RGB 模型预测，生物量与含水量为基于历史实测训练的模型预测。
+            </template>
           </div>
         </template>
       </template>
@@ -342,6 +284,8 @@ import {
   type WeatherDaily,
 } from '../../api/agri'
 import { useAgriContext } from '../../composables/useAgriContext'
+import { useRiceImagery, type StacItem } from '../../composables/useRiceImagery'
+import RiceCogMap, { type RiceCogPlot } from '../../components/agri/RiceCogMap.vue'
 import { cropMeta, fmtNum, traitColor } from './agriUtils'
 
 type LayerKey = 'rgb' | TraitKey
@@ -366,15 +310,6 @@ const activeLayer = ref<LayerKey>('rgb')
 const playing = ref(false)
 let playTimer: ReturnType<typeof setInterval> | null = null
 
-/* ── 影像缩放 / 平移 ── */
-const orthoEl = ref<HTMLElement | null>(null)
-const orthoScale = ref(1)
-const orthoX = ref(0)
-const orthoY = ref(0)
-const dragging = ref(false)
-let dragStart = { x: 0, y: 0, moved: 0 }
-let suppressClickUntil = 0
-
 /* ── 基础信息 ── */
 const title = computed(() => trial.value?.trialName || study.value?.studyName || '试验工作台')
 const crop = computed(() => trial.value?.commonCropName || study.value?.commonCropName || '')
@@ -386,6 +321,83 @@ const cropStyle = computed(() => {
   return { background: meta.bg, color: meta.color }
 })
 const locationName = computed(() => study.value?.locationName || '—')
+
+/* ── 无人机真彩色影像（仅 2025 水稻抗旱试验接入 STAC rs-rice-2025） ── */
+const RICE_TRIAL_ID = '42f22e1b-9b41-4398-9684-53dfd32ca765'
+const imagery = useRiceImagery(() => String(route.params.trialId || ''))
+const imageryEnabled = ref(true)
+const imageryAvailable = computed(
+  () => String(route.params.trialId || '') === RICE_TRIAL_ID && imagery.availableDates.value.length > 0
+)
+const imageryHasDate = computed(
+  () => imageryAvailable.value && imagery.hasDate(currentDate.value)
+)
+const imageryDateRange = computed(() => {
+  const ds = imagery.availableDates.value
+  return ds.length ? `${ds[0].slice(5)} ~ ${ds[ds.length - 1].slice(5)}` : ''
+})
+const imageryLoadedCount = computed(() =>
+  cogTotal.value > 0 ? cogReadyCount.value : imagery.loadedCount.value
+)
+const imageryServiceError = computed(() => imagery.serviceError.value)
+const cogStatus = ref('')
+const cogReadyCount = ref(0)
+const cogFailedCount = ref(0)
+const cogTotal = ref(0)
+let cogController: { zoomIn: () => void; zoomOut: () => void; reset: () => void } | null = null
+function onCogStatus(payload: { text: string; ready: number; failed: number; total: number }) {
+  cogStatus.value = payload.text
+  cogReadyCount.value = payload.ready
+  cogFailedCount.value = payload.failed
+  cogTotal.value = payload.total
+}
+function onCogReady(controller: typeof cogController) {
+  cogController = controller
+}
+function cogZoomIn() {
+  cogController?.zoomIn()
+}
+function cogZoomOut() {
+  cogController?.zoomOut()
+}
+function cogReset() {
+  cogController?.reset()
+}
+/** 当日影像小区总数（用于判断是否仍在加载） */
+const imageryTotal = computed(() =>
+  imageryHasDate.value ? imagery.plotsOfDate(currentDate.value).length : 0
+)
+const imageryLoading = computed(() => {
+  if (!imageryHasDate.value) return false
+  if (cogTotal.value > 0) {
+    return cogReadyCount.value + cogFailedCount.value < cogTotal.value
+  }
+  return imagery.loadedCount.value + imagery.failedCount.value < imageryTotal.value
+})
+const imageryStatusText = computed(() => {
+  if (!imageryAvailable.value || !imageryEnabled.value) return ''
+  if (!imageryHasDate.value) return ''
+  if (imageryLoading.value && imageryLoadedCount.value === 0) return '影像加载中…'
+  if (imageryLoading.value) {
+    const total = cogTotal.value || imageryTotal.value
+    return `影像加载中 ${imageryLoadedCount.value}/${total}…`
+  }
+  const failed = cogTotal.value > 0 ? cogFailedCount.value : imagery.failedCount.value
+  if (failed > 0) {
+    return `已叠加 ${imageryLoadedCount.value} 个小区 · ${failed} 景读取失败`
+  }
+  return ''
+})
+const imageryStamp = computed(() => {
+  if (!imageryAvailable.value || !imageryEnabled.value) return ''
+  if (!imageryHasDate.value) return '当日无影像'
+  if (imageryLoading.value) {
+    const total = cogTotal.value || imageryTotal.value
+    return `影像 ${imageryLoadedCount.value}/${total}`
+  }
+  return imageryLoadedCount.value ? `影像 ${imageryLoadedCount.value}` : ''
+})
+
 const periodText = computed(() =>
   study.value ? `${study.value.startDate} → ${study.value.endDate}` : '—'
 )
@@ -534,8 +546,11 @@ const layout = computed(() => {
         labelX: number
         labelY: number
         showLabel: boolean
+        compact: boolean
         code: string
         areaText: string
+        geoWM: number
+        geoHM: number
       }>,
       blockBoxes: [] as Array<{
         key: string
@@ -556,6 +571,8 @@ const layout = computed(() => {
   const T = 40
   const B = 34
   const blocks = new Map<string, Plot[]>()
+  // 地理坐标 -> SVG 坐标的投影（仅 geo 分支可用于影像 bbox 精确定位）
+  let projectGeo: ((lon: number, lat: number) => [number, number]) | null = null
   plots.forEach((p) => {
     const key = p.block || '—'
     blocks.set(key, [...(blocks.get(key) || []), p])
@@ -565,7 +582,7 @@ const layout = computed(() => {
   // 直接铺网格，避免所有小区叠在原点。
   const hasGeo = plots.some((p) => p.lat !== 0 || p.lon !== 0)
 
-  let raw: Array<{ p: Plot; x: number; y: number; w: number; h: number }>
+  let raw: Array<{ p: Plot; x: number; y: number; w: number; h: number; geoWM: number; geoHM: number }>
   let proj: (x: number, y: number) => [number, number]
   let scale = 1
 
@@ -579,7 +596,7 @@ const layout = computed(() => {
     // 0.9 给相邻小区留缝，保证格子之间可见分隔
     scale = cell
     proj = (row, col) => [offX + (row - 0.5) * cell, offY + (col - 0.5) * cell]
-    raw = plots.map((p) => ({ p, x: p.row, y: p.col, w: 0.9, h: 0.9 }))
+    raw = plots.map((p) => ({ p, x: p.row, y: p.col, w: 0.9, h: 0.9, geoWM: 0, geoHM: 0 }))
   } else {
     const lat0 = plots.reduce((a, p) => a + p.lat, 0) / plots.length
     const mx = 111320 * Math.cos((lat0 * Math.PI) / 180)
@@ -611,7 +628,7 @@ const layout = computed(() => {
 
     raw = plots.map((p) => {
       const d = dims.get(p.block || '—') || { w: 3, h: 3 }
-      return { p, x: p.lat * my, y: -p.lon * mx, w: d.w, h: d.h }
+      return { p, x: p.lat * my, y: -p.lon * mx, w: d.w, h: d.h, geoWM: d.w, geoHM: d.h }
     })
 
     const minX = Math.min(...raw.map((r) => r.x - r.w / 2))
@@ -624,9 +641,11 @@ const layout = computed(() => {
     const offX = L + ((W - L - R) - spanX * scale) / 2
     const offY = T + ((H - T - B) - spanY * scale) / 2
     proj = (x, y) => [offX + (x - minX) * scale, offY + (y - minY) * scale]
+    // raw 坐标约定为 x = lat * my, y = -lon * mx，反解经纬度后复用同一投影
+    projectGeo = (lon: number, lat: number) => proj(lat * my, -lon * mx)
   }
 
-  const shapes = raw.map(({ p, x, y, w, h }, index) => {
+  const shapes = raw.map(({ p, x, y, w, h, geoWM, geoHM }, index) => {
     const [cx, cy] = proj(x, y)
     const dw = w * scale
     const dh = h * scale
@@ -643,9 +662,14 @@ const layout = computed(() => {
       labelX: cx,
       labelY: cy + 3,
       showLabel: dw > 24 && dh > 14,
+      // 窄格（如 block2 约 59 宽）放不下“编号 + 面积”整串，只留编号避免相邻标签叠字；
+      // 面积仍可在多边形 <title> 悬停中查看
+      compact: dw < 70,
       code: p.code.replace(/^[A-Za-z]+/, ''),
       // 2026 两个试验库里没有面积，显示 0 m² 会误导，直接不展示
       areaText: p.areaSqm > 0 ? `(${p.areaSqm} m²)` : '',
+      geoWM,
+      geoHM,
     }
   })
 
@@ -679,87 +703,33 @@ const layout = computed(() => {
     }
   })
 
-  return { shapes, blockBoxes }
+  return { shapes, blockBoxes, projectGeo }
 })
 
-/* ── 缩放 / 平移交互 ── */
-const orthoTransform = computed(() => ({
-  transform: `translate(${orthoX.value}px, ${orthoY.value}px) scale(${orthoScale.value})`,
-}))
-
-function clampPan() {
-  const el = orthoEl.value
-  if (!el) return
-  const w = el.clientWidth
-  const h = el.clientHeight
-  const s = orthoScale.value
-  if (s <= 1) {
-    orthoX.value = 0
-    orthoY.value = 0
-    return
-  }
-  orthoX.value = Math.min(0, Math.max(w - w * s, orthoX.value))
-  orthoY.value = Math.min(0, Math.max(h - h * s, orthoY.value))
-}
-
-function zoomAt(factor: number, cx?: number, cy?: number) {
-  const el = orthoEl.value
-  if (!el) return
-  const from = orthoScale.value
-  const to = Math.min(5, Math.max(1, from * factor))
-  if (to === from) return
-  const px = cx ?? el.clientWidth / 2
-  const py = cy ?? el.clientHeight / 2
-  orthoX.value = px - (px - orthoX.value) * (to / from)
-  orthoY.value = py - (py - orthoY.value) * (to / from)
-  orthoScale.value = to
-  clampPan()
-}
-
-function zoomBy(factor: number) {
-  zoomAt(factor)
-}
-
-function resetZoom() {
-  orthoScale.value = 1
-  orthoX.value = 0
-  orthoY.value = 0
-}
-
-function onWheel(e: WheelEvent) {
-  const el = orthoEl.value
-  if (!el) return
-  const rect = el.getBoundingClientRect()
-  zoomAt(e.deltaY < 0 ? 1.2 : 1 / 1.2, e.clientX - rect.left, e.clientY - rect.top)
-}
-
-function onPointerDown(e: PointerEvent) {
-  if (orthoScale.value <= 1) return
-  // 缩放控件自身不参与拖拽，否则指针捕获会吞掉按钮点击
-  if ((e.target as HTMLElement).closest('.ag-ortho-zoom')) return
-  dragging.value = true
-  dragStart = { x: e.clientX, y: e.clientY, moved: 0 }
-  ;(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId)
-}
-
-function onPointerMove(e: PointerEvent) {
-  if (!dragging.value) return
-  const dx = e.clientX - dragStart.x
-  const dy = e.clientY - dragStart.y
-  dragStart = { x: e.clientX, y: e.clientY, moved: dragStart.moved + Math.abs(dx) + Math.abs(dy) }
-  orthoX.value += dx
-  orthoY.value += dy
-  clampPan()
-}
-
-function onPointerUp() {
-  if (!dragging.value) return
-  dragging.value = false
-  if (dragStart.moved > 5) suppressClickUntil = Date.now() + 150
-}
+/* ── OpenLayers COG 地图所需小区：以 STAC bbox 作为无 GeoKeys 影像的地理依据 ── */
+const cogPlots = computed<RiceCogPlot[]>(() =>
+  layout.value.shapes.map((shape) => {
+    const p = shape.plot
+    const item: StacItem | undefined = imageryHasDate.value
+      ? imagery.stacItemOf(currentDate.value, p.code)
+      : undefined
+    return {
+      code: p.code,
+      labelCode: shape.code,
+      areaText: shape.areaText,
+      block: p.block,
+      lon: p.lon,
+      lat: p.lat,
+      selected: p.code === selectedCode.value,
+      showLabel: shape.showLabel,
+      compact: shape.compact,
+      fill: fillOf(p, shape.index),
+      item,
+    }
+  })
+)
 
 function onPlotClick(code: string) {
-  if (Date.now() < suppressClickUntil) return
   selectedCode.value = code
 }
 
@@ -868,7 +838,6 @@ async function load() {
   error.value = ''
   auxError.value = ''
   stopPlay()
-  resetZoom()
   try {
     const id = String(route.params.trialId || '')
     const [trials, studies, locations] = await Promise.all([
@@ -888,6 +857,11 @@ async function load() {
     selectedCode.value = dataset.value.plots[0]?.code || ''
     dateIdx.value = 0
     activeLayer.value = 'rgb'
+
+    // 水稻抗旱试验：加载无人机影像目录（失败只影响影像图层，不阻塞工作台）
+    if (id === RICE_TRIAL_ID) {
+      imagery.init().catch(() => {})
+    }
 
     if (!hasData.value) {
       loading.value = false
@@ -922,6 +896,18 @@ watch(
   (id) => {
     if (id) load()
   }
+)
+
+/* 时间轴切换：重置当日缩略图加载计数；实际图片由模板 <image> 发起并经 HTTP 缓存复用 */
+watch(
+  [currentDate, imageryAvailable, imageryEnabled],
+  () => {
+    if (!imageryAvailable.value || !imageryEnabled.value) return
+    const date = currentDate.value
+    if (!date || !imagery.hasDate(date)) return
+    imagery.beginDate(date)
+  },
+  { immediate: true }
 )
 
 load()

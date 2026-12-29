@@ -18,6 +18,13 @@ export default defineConfig({
         target: 'http://localhost:8001',
         changeOrigin: true,
       },
+      // OpenLayers/geotiff.js 通过同源地址按 Range 读取 COG；
+      // 生产环境应由 nginx/后端提供等价的鉴权回流，避免把 Silo 密钥下发到浏览器。
+      '/rice-cog/cog': {
+        target: 'http://127.0.0.1:8901',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/rice-cog\/cog/, '/cog'),
+      },
     },
   },
   build: {

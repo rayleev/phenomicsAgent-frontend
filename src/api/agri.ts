@@ -423,6 +423,36 @@ export async function getRegionCount(): Promise<number> {
   return Number(res?.metadata?.pagination?.totalCount ?? 0)
 }
 
+/* ── 无人机影像 STAC 元数据 ─────────────────────────────── */
+
+export interface StacItem {
+  id: string
+  collection: string
+  datetime_from: string
+  datetime_to?: string
+  min_lon: number
+  min_lat: number
+  max_lon: number
+  max_lat: number
+  properties?: Record<string, unknown>
+}
+
+/**
+ * 拉取某 collection 在日期区间内的 STAC items（网关只读接口）。
+ * 注意：STAC 仅提供元数据与 bbox，影像实体走独立的 COG 只读代理（见 riceImagery）。
+ */
+export function getStacItems(
+  collection: string,
+  dateFrom?: string,
+  dateTo?: string
+): Promise<StacItem[]> {
+  return fetchPaged<StacItem>(
+    '/api/v1/agri/stac/items',
+    { collection, dateFrom, dateTo },
+    1000
+  )
+}
+
 export async function getReferenceLayerCount(): Promise<number> {
   const res = await apiGet('/api/v1/agri/geo/reference-layers', { pageSize: 1 })
   return Number(res?.metadata?.pagination?.totalCount ?? 0)

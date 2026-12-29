@@ -1,0 +1,14 @@
+{
+  "name": "rice-cog-proxy",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Stateless authenticated Range proxy for rice drone COGs",
+  "main": "server.mjs",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

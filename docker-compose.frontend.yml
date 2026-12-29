@@ -9,7 +9,28 @@ services:
     container_name: phenomics-frontend
     ports:
       - "80:80"
+    depends_on:
+      - rice-cog-proxy
     restart: unless-stopped
+
+  rice-cog-proxy:
+    image: phenomics-rice-cog-proxy:latest
+    build:
+      context: ./cog-proxy
+      dockerfile: Dockerfile
+    container_name: phenomics-rice-cog-proxy
+    env_file:
+      - path: ${RICE_COG_ENV_FILE:-./cog-proxy/.env}
+        required: false
+    expose:
+      - "8901"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8901/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
 
 networks:
   default:
