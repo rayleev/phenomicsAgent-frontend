@@ -20,8 +20,7 @@ services:
       dockerfile: Dockerfile
     container_name: phenomics-rice-cog-proxy
     env_file:
-      - path: ${RICE_COG_ENV_FILE:-./cog-proxy/.env}
-        required: false
+      - ${RICE_COG_ENV_FILE:-./cog-proxy/.env}
     expose:
       - "8901"
     restart: unless-stopped
