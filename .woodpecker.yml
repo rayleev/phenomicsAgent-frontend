@@ -14,6 +14,7 @@ steps:
         # 从统一部署目录拷贝 .env，Vite 构建时自动加载 VITE_ 前缀变量
         cp /home/root01/deploy/phenomics-agent/frontend.env .env
         docker build -t phenomics-agent-frontend:latest .
+        docker build -t phenomics-rice-cog-proxy:latest ./cog-proxy
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - /home/root01/deploy:/home/root01/deploy
@@ -27,18 +28,50 @@ steps:
         # ── 1. 确保 phenomics-net 网络存在 ──
         docker network inspect phenomics-net >/dev/null 2>&1 || docker network create phenomics-net
 
-        # ── 2. 停旧容器 ──
+        # ── 2. 启动/更新水稻 COG 只读代理 ──
+        # 真实 S3 凭证放在宿主机部署目录；文件不存在时代理仍可启动并回退旧通道。
+        COG_ENV_FILE=/home/root01/deploy/phenomics-agent/cog-proxy.env
+        COG_ENV_ARGS=""
+        if [ -f "$COG_ENV_FILE" ]; then
+          COG_ENV_ARGS="--env-file $COG_ENV_FILE"
+        else
+          echo "WARN: $COG_ENV_FILE 不存在，rice-cog-proxy 将使用内置默认值/旧回退通道"
+        fi
+
+        docker stop phenomics-rice-cog-proxy 2>/dev/null || true
+        docker rm -f phenomics-rice-cog-proxy 2>/dev/null || true
+        docker run -d \
+          --name phenomics-rice-cog-proxy \
+          --network phenomics-net \
+          --network-alias rice-cog-proxy \
+          --restart unless-stopped \
+          $COG_ENV_ARGS \
+          phenomics-rice-cog-proxy:latest
+
+        # ── 3. 停旧前端容器 ──
         docker stop phenomics-frontend 2>/dev/null || true
         docker rm -f phenomics-frontend 2>/dev/null || true
 
-        # ── 3. 启动新容器 ──
+        # ── 4. 启动新前端容器 ──
         docker run -d \
           --name phenomics-frontend \
           --network phenomics-net \
           --restart unless-stopped \
           -p 8080:80 \
           phenomics-agent-frontend:latest
-        echo "前端部署成功"
+
+        # ── 5. 等待代理健康检查并验证容器内回源 ──
+        for i in $(seq 1 20); do
+          if docker exec phenomics-rice-cog-proxy \
+            node -e "fetch('http://127.0.0.1:8901/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))" \
+            >/dev/null 2>&1; then
+            break
+          fi
+          sleep 1
+        done
+        docker exec phenomics-rice-cog-proxy \
+          node -e "fetch('http://127.0.0.1:8901/health').then(r=>{if(!r.ok)process.exit(1)}).catch(e=>{console.error(e);process.exit(1)})"
+        echo "前端与 rice-cog-proxy 部署成功"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - /home/root01/deploy:/home/root01/deploy
