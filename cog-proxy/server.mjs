@@ -92,6 +92,25 @@ function sendJson(res, code, payload) {
   res.end(body)
 }
 
+function describeError(err) {
+  const cause = err?.cause
+  return {
+    name: err?.name || 'Error',
+    message: err?.message || String(err),
+    code: err?.code || cause?.code || undefined,
+    errno: err?.errno || cause?.errno || undefined,
+    syscall: err?.syscall || cause?.syscall || undefined,
+    hostname: err?.hostname || cause?.hostname || undefined,
+    host: cause?.host || undefined,
+    port: cause?.port || undefined,
+    cause: cause ? {
+      name: cause.name,
+      message: cause.message,
+      code: cause.code,
+    } : undefined,
+  }
+}
+
 async function proxyCog(req, res, date, plot) {
   const target = upstreamUrl(date, plot)
   const headers = new Headers()
@@ -108,11 +127,20 @@ async function proxyCog(req, res, date, plot) {
       redirect: 'follow',
     })
   } catch (err) {
+    const detail = describeError(err)
+    console.error('[rice-cog-proxy] upstream request failed', {
+      date,
+      plot,
+      endpoint: target.replace(/([?&]X-Amz-Signature=)[^&]+/, '$1<redacted>'),
+      ...detail,
+    })
     return sendJson(res, 502, {
       error: 'cog_upstream_unreachable',
       date,
       plot,
-      detail: String(err?.message || err),
+      mode: S3_ACCESS_KEY_ID && S3_SECRET_ACCESS_KEY ? 's3' : 'legacy',
+      endpoint: S3_ACCESS_KEY_ID && S3_SECRET_ACCESS_KEY ? S3_ENDPOINT : LEGACY_UPSTREAM,
+      detail,
     })
   }
 
@@ -157,13 +185,39 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (pathname === '/health' && req.method === 'GET') {
+    const useS3 = !!(S3_ACCESS_KEY_ID && S3_SECRET_ACCESS_KEY)
     return sendJson(res, 200, {
       ok: true,
       service: 'rice-cog-proxy',
-      source: S3_ACCESS_KEY_ID && S3_SECRET_ACCESS_KEY
-        ? `s3://${S3_BUCKET}/${S3_PREFIX}`
-        : LEGACY_UPSTREAM,
+      mode: useS3 ? 's3' : 'legacy',
+      endpoint: useS3 ? S3_ENDPOINT : LEGACY_UPSTREAM,
+      bucket: useS3 ? S3_BUCKET : undefined,
+      prefix: useS3 ? S3_PREFIX : undefined,
+      accessKeyIdConfigured: !!S3_ACCESS_KEY_ID,
+      secretAccessKeyConfigured: !!S3_SECRET_ACCESS_KEY,
+      source: useS3 ? `s3://${S3_BUCKET}/${S3_PREFIX}` : LEGACY_UPSTREAM,
     })
+  }
+
+  if (pathname === '/diag' && req.method === 'GET') {
+    const target = upstreamUrl('20250714', 'P01')
+    try {
+      const upstream = await fetch(target, {
+        method: 'GET',
+        headers: { Range: 'bytes=0-15' },
+        redirect: 'follow',
+      })
+      const buffer = Buffer.from(await upstream.arrayBuffer())
+      return sendJson(res, upstream.ok || upstream.status === 206 ? 200 : 502, {
+        ok: upstream.status === 206,
+        status: upstream.status,
+        contentType: upstream.headers.get('content-type'),
+        contentRange: upstream.headers.get('content-range'),
+        bytes: buffer.toString('hex'),
+      })
+    } catch (err) {
+      return sendJson(res, 502, { ok: false, ...describeError(err) })
+    }
   }
 
   const cogMatch = pathname.match(/^\/cog\/rgb\/(\d{8})\/(P\d{2})\.tif$/i)

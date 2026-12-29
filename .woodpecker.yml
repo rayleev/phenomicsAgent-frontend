@@ -78,12 +78,19 @@ steps:
           fi
           sleep 1
         done
+        echo '--- rice-cog-proxy /health ---'
         docker exec phenomics-rice-cog-proxy \
-          node -e "fetch('http://127.0.0.1:8901/health').then(r=>{if(!r.ok)process.exit(1)}).catch(e=>{console.error(e);process.exit(1)})"
+          node -e "fetch('http://127.0.0.1:8901/health').then(async r=>{console.log(r.status, await r.text()); if(!r.ok)process.exit(1)}).catch(e=>{console.error(e);process.exit(1)})"
 
-        # 验证真实 COG Range 回源；若 S3 凭证或旧网关不可用，让流水线直接失败。
-        docker exec phenomics-rice-cog-proxy \
-          node --input-type=module -e "const r=await fetch('http://127.0.0.1:8901/cog/rgb/20250714/P01.tif',{headers:{Range:'bytes=0-15'}}); if(r.status!==206){const t=await r.text(); console.error('COG Range 验证失败:', r.status, t); process.exit(1)} console.log('COG Range 验证成功')"
+        # 验证真实 COG Range 回源；若 S3 凭证或旧网关不可用，打印容器网络诊断后失败。
+        if ! docker exec phenomics-rice-cog-proxy \
+          node --input-type=module -e "const r=await fetch('http://127.0.0.1:8901/cog/rgb/20250714/P01.tif',{headers:{Range:'bytes=0-15'}}); if(r.status!==206){const t=await r.text(); console.error('COG Range 验证失败:', r.status, t); process.exit(1)} console.log('COG Range 验证成功')"; then
+          echo '--- rice-cog-proxy logs ---'
+          docker logs --tail=100 phenomics-rice-cog-proxy || true
+          echo '--- container network/DNS diagnostic ---'
+          docker exec phenomics-rice-cog-proxy node --input-type=module -e "const h=await fetch('http://127.0.0.1:8901/health').then(r=>r.json()).catch(e=>({error:String(e)})); console.log(JSON.stringify(h,null,2)); const endpoint=h.endpoint||'http://10.33.105.152:9000'; const u=new URL(endpoint); try{const dns=await import('node:dns/promises'); console.log('DNS',u.hostname,await dns.lookup(u.hostname,{all:true}))}catch(e){console.log('DNS_ERROR',e.code,e.message)} try{const r=await fetch('http://127.0.0.1:8901/diag'); console.log('DIAG',r.status,await r.text())}catch(e){console.log('DIAG_REQUEST_ERROR',e.message)}" || true
+          exit 1
+        fi
 
         echo "前端与 rice-cog-proxy 部署成功"
     volumes:
