@@ -42,6 +42,8 @@ steps:
         COG_ENV_ARGS=""
         if [ -n "$COG_ENV_FILE" ]; then
           echo "使用 COG 代理环境配置: $COG_ENV_FILE"
+          echo "配置中生效的变量名（不显示值）:"
+          sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/  \1/p' "$COG_ENV_FILE" | sort
           COG_ENV_ARGS="--env-file $COG_ENV_FILE"
         else
           echo "WARN: 未找到 $DEPLOY_DIR/cog-proxy.env 或 frontend.env，rice-cog-proxy 将使用内置默认值/旧回退通道"
