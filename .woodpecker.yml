@@ -29,13 +29,22 @@ steps:
         docker network inspect phenomics-net >/dev/null 2>&1 || docker network create phenomics-net
 
         # ── 2. 启动/更新水稻 COG 只读代理 ──
-        # 真实 S3 凭证放在宿主机部署目录；文件不存在时代理仍可启动并回退旧通道。
-        COG_ENV_FILE=/home/root01/deploy/phenomics-agent/cog-proxy.env
+        # 优先使用 COG 独立配置；未拆分时复用统一 frontend.env。
+        # 文件不存在时代理仍可启动并使用内置默认值/旧回退通道。
+        DEPLOY_DIR=/home/root01/deploy/phenomics-agent
+        COG_ENV_FILE=""
+        if [ -f "$DEPLOY_DIR/cog-proxy.env" ]; then
+          COG_ENV_FILE="$DEPLOY_DIR/cog-proxy.env"
+        elif [ -f "$DEPLOY_DIR/frontend.env" ]; then
+          COG_ENV_FILE="$DEPLOY_DIR/frontend.env"
+        fi
+
         COG_ENV_ARGS=""
-        if [ -f "$COG_ENV_FILE" ]; then
+        if [ -n "$COG_ENV_FILE" ]; then
+          echo "使用 COG 代理环境配置: $COG_ENV_FILE"
           COG_ENV_ARGS="--env-file $COG_ENV_FILE"
         else
-          echo "WARN: $COG_ENV_FILE 不存在，rice-cog-proxy 将使用内置默认值/旧回退通道"
+          echo "WARN: 未找到 $DEPLOY_DIR/cog-proxy.env 或 frontend.env，rice-cog-proxy 将使用内置默认值/旧回退通道"
         fi
 
         docker stop phenomics-rice-cog-proxy 2>/dev/null || true
