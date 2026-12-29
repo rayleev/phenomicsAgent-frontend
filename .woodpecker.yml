@@ -80,6 +80,11 @@ steps:
         done
         docker exec phenomics-rice-cog-proxy \
           node -e "fetch('http://127.0.0.1:8901/health').then(r=>{if(!r.ok)process.exit(1)}).catch(e=>{console.error(e);process.exit(1)})"
+
+        # 验证真实 COG Range 回源；若 S3 凭证或旧网关不可用，让流水线直接失败。
+        docker exec phenomics-rice-cog-proxy \
+          node --input-type=module -e "const r=await fetch('http://127.0.0.1:8901/cog/rgb/20250714/P01.tif',{headers:{Range:'bytes=0-15'}}); if(r.status!==206){const t=await r.text(); console.error('COG Range 验证失败:', r.status, t); process.exit(1)} console.log('COG Range 验证成功')"
+
         echo "前端与 rice-cog-proxy 部署成功"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
