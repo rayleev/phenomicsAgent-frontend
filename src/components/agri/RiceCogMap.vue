@@ -271,35 +271,36 @@ function rebuildImagery() {
   emitStatus(`COG 高清影像加载中 0/${plots.length}…`)
 }
 
+const fitTimers: number[] = []
+let userTookOverView = false
+
 function fitToPlots() {
-  if (!map || !vectorSource) return
+  if (!map || !vectorSource || userTookOverView) return
   cancelAnimationFrame(fitFrame)
   fitFrame = requestAnimationFrame(() => {
-    if (!map || !vectorSource) return
-    // 视图旋转 90° 后，fit 会把“宽度”分配到屏幕高度；按外包围矩形和视口
-    // 宽高比补一个短边余量，避免第一屏只放大局部列。
+    if (!map || !vectorSource || userTookOverView) return
+    map.updateSize()
+    // OpenLayers 的 fit 会自动考虑 view.rotation=π/2，直接给完整 extent，
+    // 不要再按视口比例手工扩边，否则会和旋转补偿叠加、把默认视野拉得过远。
     const extent = vectorSource.getExtent()
-    if (!extent || !Number.isFinite(extent[0])) return
-    const view = map.getView()
     const size = map.getSize()
-    const extentWidth = extent[2] - extent[0]
-    const extentHeight = extent[3] - extent[1]
-    if (size && extentWidth > 0 && extentHeight > 0) {
-      const rotatedFitRatio = size[1] / Math.max(1, size[0])
-      const neededWidth = extentHeight / rotatedFitRatio
-      if (neededWidth > extentWidth) {
-        const centerX = (extent[0] + extent[2]) / 2
-        const half = neededWidth / 2
-        extent[0] = centerX - half
-        extent[2] = centerX + half
-      }
-    }
-    view.fit(extent, {
-      padding: [18, 22, 26, 42],
+    if (!extent || !Number.isFinite(extent[0])) return
+    if (!size || size[0] < 10 || size[1] < 10) return
+    map.getView().fit(extent, {
+      // 上/右/下/左：左侧给地块编号与比例尺留少量空间，尽量填满视口。
+      padding: [14, 16, 16, 20],
       duration: 0,
       maxZoom: 23,
     })
   })
+}
+
+/** 首屏布局/字体/面板展开可能晚于 onMounted，尺寸稳定后再校正几次视野。 */
+function scheduleInitialFit() {
+  fitToPlots()
+  for (const delay of [60, 220, 500]) {
+    fitTimers.push(window.setTimeout(() => fitToPlots(), delay))
+  }
 }
 
 function zoomBy(factor: number) {
@@ -333,16 +334,21 @@ onMounted(async () => {
   buildVectorLayer()
   map.updateSize()
   rebuildImagery()
-  fitToPlots()
+  scheduleInitialFit()
   setTimeout(() => {
     map?.updateSize()
     fitToPlots()
   }, 0)
   resizeObserver = new ResizeObserver(() => {
     map?.updateSize()
+    fitToPlots()
   })
   resizeObserver.observe(mapEl.value)
 
+  // 用户一旦主动缩放/平移，就不再用自动 fit 覆盖其视野；重置按钮会解除。
+  map.on('pointerdrag', () => { userTookOverView = true })
+  map.getViewport().addEventListener('wheel', () => { userTookOverView = true }, { passive: true })
+  map.getViewport().addEventListener('touchmove', () => { userTookOverView = true }, { passive: true })
   map.on('click', (event) => {
     const feature = map?.forEachFeatureAtPixel(event.pixel, (f) => f)
     const code = feature?.get('plot')?.code
@@ -351,9 +357,9 @@ onMounted(async () => {
   map.on('moveend', () => vectorSource?.changed())
   map.getViewport().addEventListener('contextmenu', preventContextMenu)
   emit('ready', {
-    zoomIn: () => zoomBy(1.4),
-    zoomOut: () => zoomBy(1 / 1.4),
-    reset: fitToPlots,
+    zoomIn: () => { userTookOverView = true; zoomBy(1.4) },
+    zoomOut: () => { userTookOverView = true; zoomBy(1 / 1.4) },
+    reset: () => { userTookOverView = false; fitToPlots() },
   })
 })
 
@@ -386,6 +392,7 @@ watch(
 
 onBeforeUnmount(() => {
   if (statusTimer) clearTimeout(statusTimer)
+  fitTimers.forEach((id) => clearTimeout(id))
   resizeObserver?.disconnect()
   cancelAnimationFrame(fitFrame)
   map?.getViewport().removeEventListener('contextmenu', preventContextMenu)
