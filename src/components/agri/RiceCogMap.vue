@@ -31,15 +31,22 @@ export interface RiceCogPlot {
   selected: boolean
   showLabel: boolean
   compact: boolean
+  widthM: number
+  heightM: number
 }
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   plots: RiceCogPlot[]
   date: string
   imageryEnabled: boolean
   imageryAvailable: boolean
   layerDimmed: boolean
-}>()
+  showLabels?: boolean
+  showArea?: boolean
+}>(), {
+  showLabels: true,
+  showArea: true,
+})
 
 const emit = defineEmits<{
   select: [code: string]
@@ -99,22 +106,32 @@ function hexToRgba(hex: string, alpha: number): string {
 function plotStyle(feature: Feature): Style {
   const plot = feature.get('plot') as RiceCogPlot
   const selected = !!plot.selected
-  const fillAlpha = props.layerDimmed ? 0.55 : props.imageryEnabled ? 0.16 : 0.3
+  const fillAlpha = props.layerDimmed ? 0.66 : props.imageryEnabled ? 0.2 : 0.32
+  const showText = props.showLabels && plot.showLabel
+  const zoom = map?.getView().getZoom() ?? 0
+  // 全览 42 个密集小小区时只保留编号；选中或放大到地块级再显示面积，
+  // 避免所有面积文本同时压盖。
+  const showCompactArea = props.showArea && plot.compact && (plot.selected || zoom >= 22)
+  const showFullArea = props.showArea && !plot.compact
+  const compactArea = plot.areaText.replace(/[()]/g, '')
+  const label = showFullArea && plot.areaText
+    ? `${plot.labelCode} ${plot.areaText}`
+    : showCompactArea && plot.areaText
+      ? `${plot.labelCode}\n${compactArea}`
+      : plot.labelCode
   return new Style({
     fill: new Fill({ color: hexToRgba(plot.fill, fillAlpha) }),
     stroke: new Stroke({
-      color: selected ? '#1a1a2e' : 'rgba(255,255,255,0.82)',
-      width: selected ? 2.4 : 0.9,
+      color: selected ? '#172033' : 'rgba(255,255,255,0.9)',
+      width: selected ? 2.6 : 1.15,
     }),
-    text: plot.showLabel ? new Text({
-      text: plot.compact
-        ? plot.labelCode
-        : `${plot.labelCode}${plot.areaText ? ` ${plot.areaText}` : ''}`,
+    text: showText ? new Text({
+      text: label,
       font: plot.compact
         ? '700 10px ui-monospace, SFMono-Regular, Menlo, monospace'
-        : '700 11px ui-monospace, SFMono-Regular, Menlo, monospace',
-      fill: new Fill({ color: '#16240f' }),
-      stroke: new Stroke({ color: 'rgba(255,255,255,0.92)', width: 3 }),
+        : '700 9px ui-monospace, SFMono-Regular, Menlo, monospace',
+      fill: new Fill({ color: '#17230f' }),
+      stroke: new Stroke({ color: 'rgba(255,255,255,0.94)', width: 3.2 }),
       overflow: true,
     }) : undefined,
   })
@@ -133,25 +150,28 @@ function buildVectorLayer() {
   refreshFeatures()
 }
 
+/**
+ * 以观测单元中心点 + 网格 pitch 生成米制制图边界。
+ * 这是缺少权威 shapefile 前的近似小区矩形，不替代测绘矢量边界。
+ */
+function plotRing(plot: RiceCogPlot): Array<[number, number]> {
+  const metersPerLonDegree = 111320 * Math.cos((plot.lat * Math.PI) / 180)
+  const halfLon = plot.widthM / 2 / metersPerLonDegree
+  const halfLat = plot.heightM / 2 / 110540
+  return [
+    [plot.lon - halfLon, plot.lat + halfLat],
+    [plot.lon + halfLon, plot.lat + halfLat],
+    [plot.lon + halfLon, plot.lat - halfLat],
+    [plot.lon - halfLon, plot.lat - halfLat],
+    [plot.lon - halfLon, plot.lat + halfLat],
+  ]
+}
+
 function refreshFeatures() {
   if (!vectorSource) return
   vectorSource.clear(true)
   for (const plot of props.plots) {
-    const item = plot.item
-    const ring = item
-      ? [
-        [item.min_lon, item.max_lat],
-        [item.max_lon, item.max_lat],
-        [item.max_lon, item.min_lat],
-        [item.min_lon, item.min_lat],
-      ]
-      : [
-        [plot.lon - 0.00001, plot.lat + 0.00001],
-        [plot.lon + 0.00001, plot.lat + 0.00001],
-        [plot.lon + 0.00001, plot.lat - 0.00001],
-        [plot.lon - 0.00001, plot.lat - 0.00001],
-      ]
-    const feature = new Feature({ geometry: new Polygon([ring]), plot })
+    const feature = new Feature({ geometry: new Polygon([plotRing(plot)]), plot })
     feature.setId(plot.code)
     vectorSource.addFeature(feature)
   }
@@ -202,6 +222,15 @@ function rebuildImagery() {
   }
 
   for (const plot of plots) {
+    const ring = plotRing(plot)
+    const lons = ring.map(([lon]) => lon)
+    const lats = ring.map(([, lat]) => lat)
+    const clipExtent: [number, number, number, number] = [
+      Math.min(...lons),
+      Math.min(...lats),
+      Math.max(...lons),
+      Math.max(...lats),
+    ]
     const source = new GeoTIFFSource({
       sources: [{
         url: cogUrl(props.date, plot.code),
@@ -216,8 +245,9 @@ function rebuildImagery() {
     })
     const layer = new WebGLTileLayer({
       source,
-      opacity: props.layerDimmed ? 0.5 : 0.98,
+      opacity: props.layerDimmed ? 0.72 : 0.96,
       zIndex: 1,
+      extent: clipExtent,
     })
 
     source.on('change', () => {
@@ -245,9 +275,26 @@ function fitToPlots() {
   if (!map || !vectorSource) return
   cancelAnimationFrame(fitFrame)
   fitFrame = requestAnimationFrame(() => {
-    const extent = vectorSource?.getExtent()
+    if (!map || !vectorSource) return
+    // 视图旋转 90° 后，fit 会把“宽度”分配到屏幕高度；按外包围矩形和视口
+    // 宽高比补一个短边余量，避免第一屏只放大局部列。
+    const extent = vectorSource.getExtent()
     if (!extent || !Number.isFinite(extent[0])) return
-    map?.getView().fit(extent, {
+    const view = map.getView()
+    const size = map.getSize()
+    const extentWidth = extent[2] - extent[0]
+    const extentHeight = extent[3] - extent[1]
+    if (size && extentWidth > 0 && extentHeight > 0) {
+      const rotatedFitRatio = size[1] / Math.max(1, size[0])
+      const neededWidth = extentHeight / rotatedFitRatio
+      if (neededWidth > extentWidth) {
+        const centerX = (extent[0] + extent[2]) / 2
+        const half = neededWidth / 2
+        extent[0] = centerX - half
+        extent[2] = centerX + half
+      }
+    }
+    view.fit(extent, {
       padding: [18, 22, 26, 42],
       duration: 0,
       maxZoom: 23,
@@ -301,6 +348,7 @@ onMounted(async () => {
     const code = feature?.get('plot')?.code
     if (code) emit('select', code)
   })
+  map.on('moveend', () => vectorSource?.changed())
   map.getViewport().addEventListener('contextmenu', preventContextMenu)
   emit('ready', {
     zoomIn: () => zoomBy(1.4),
@@ -326,11 +374,13 @@ watch(
 watch(
   () => [
     props.layerDimmed,
-    props.plots.map((p) => `${p.code}:${p.selected}:${p.fill}:${p.showLabel}:${p.compact}`).join('|'),
+    props.showLabels,
+    props.showArea,
+    props.plots.map((p) => `${p.code}:${p.selected}:${p.fill}:${p.showLabel}:${p.compact}:${p.widthM}:${p.heightM}`).join('|'),
   ],
   () => {
-    vectorSource?.changed()
-    for (const entry of imageLayers) entry.layer.setOpacity(props.layerDimmed ? 0.5 : 0.98)
+    refreshFeatures()
+    for (const entry of imageLayers) entry.layer.setOpacity(props.layerDimmed ? 0.72 : 0.96)
   }
 )
 

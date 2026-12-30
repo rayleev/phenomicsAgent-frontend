@@ -39,26 +39,67 @@ export function lerpColor(a: string, b: string, t: number): string {
   return '#' + p.map((v) => v.toString(16).padStart(2, '0')).join('')
 }
 
+type ColorStop = [number, string]
+
+/**
+ * 农业专题图常用的低饱和、明度有序色带。
+ * 色带只负责数据等级；影像可见性由地图图层 alpha 控制，避免深色填充盖住底图。
+ */
+const TRAIT_RAMPS: Record<string, ColorStop[]> = {
+  // 胁迫/卷叶：低=湿润绿，高=干旱棕红（直观的语义化顺序色带）
+  leafRoll: [
+    [0, '#2f7d6d'],
+    [0.35, '#8bbf79'],
+    [0.62, '#e6cf72'],
+    [1, '#b85c38'],
+  ],
+  // 水分：浅青到深蓝
+  water: [
+    [0, '#dff0f4'],
+    [0.45, '#75b7c8'],
+    [1, '#245a8d'],
+  ],
+  // 生物量：浅米到深紫，避免与植被底图同色
+  agb: [
+    [0, '#f2eaf4'],
+    [0.48, '#b38ac1'],
+    [1, '#5b2a6f'],
+  ],
+  // 密度：浅黄到棕褐
+  density: [
+    [0, '#f6efd9'],
+    [0.5, '#d3ae61'],
+    [1, '#7c4a21'],
+  ],
+  waterArea: [
+    [0, '#e1f3ef'],
+    [0.48, '#58b7a7'],
+    [1, '#176b62'],
+  ],
+  waterTotal: [
+    [0, '#e8edf8'],
+    [0.5, '#8498d4'],
+    [1, '#34498f'],
+  ],
+}
+
+function rampColor(stops: ColorStop[], t: number): string {
+  const value = Math.min(1, Math.max(0, t))
+  for (let i = 0; i < stops.length - 1; i += 1) {
+    const [p0, c0] = stops[i]
+    const [p1, c1] = stops[i + 1]
+    if (value <= p1) {
+      return lerpColor(c0, c1, (value - p0) / Math.max(1e-6, p1 - p0))
+    }
+  }
+  return stops[stops.length - 1][1]
+}
+
 /** 性状配色：按全图当前日期的 min/max 归一化。 */
 export function traitColor(value: number, key: TraitKey, min: number, max: number): string {
   const t = Math.min(1, Math.max(0, (value - min) / (max - min || 1)))
-  switch (key) {
-    case 'leafRoll':
-      return t < 0.5
-        ? lerpColor('#e5f0e3', '#d9cfae', t * 2)
-        : lerpColor('#d9cfae', '#d4a373', (t - 0.5) * 2)
-    case 'water':
-      return lerpColor('#e3eef5', '#6f8fb0', t)
-    case 'agb':
-      return lerpColor('#f0e7f2', '#8f6b98', t)
-    case 'density':
-      return lerpColor('#f1ece0', '#9c7c4d', t)
-    case 'waterArea':
-      return lerpColor('#e6f1f0', '#5b9aa9', t)
-    case 'waterTotal':
-      return lerpColor('#e9edf6', '#7386bd', t)
-    default:
-      // 未知性状按其动态配色收深，避免多性状共用同一绿色
-      return lerpColor('#eef2e6', AGRI_TRAITS.find((m) => m.key === key)?.color || '#6fa37a', t)
-  }
+  const ramp = TRAIT_RAMPS[key]
+  if (ramp) return rampColor(ramp, t)
+  // 未知性状按其动态配色收深，避免多性状共用同一绿色
+  return lerpColor('#eef2e6', AGRI_TRAITS.find((m) => m.key === key)?.color || '#6fa37a', t)
 }

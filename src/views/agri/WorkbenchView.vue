@@ -89,6 +89,8 @@
                   :imagery-enabled="imageryEnabled"
                   :imagery-available="imageryAvailable"
                   :layer-dimmed="activeLayer !== 'rgb'"
+                  :show-labels="showLabels"
+                  :show-area="showArea"
                   @select="onPlotClick"
                   @status="onCogStatus"
                   @ready="onCogReady"
@@ -108,6 +110,25 @@
                     @click="imageryEnabled = !imageryEnabled"
                   >
                     影
+                  </button>
+                  <button
+                    type="button"
+                    class="ag-oz-btn ag-oz-toggle ag-oz-wide"
+                    :class="{ active: showLabels }"
+                    title="显示或隐藏小区编号与面积"
+                    @click="showLabels = !showLabels"
+                  >
+                    编号
+                  </button>
+                  <button
+                    type="button"
+                    class="ag-oz-btn ag-oz-toggle ag-oz-wide"
+                    :class="{ active: showLabels && showArea }"
+                    :disabled="!showLabels"
+                    title="显示或隐藏小区面积"
+                    @click="showArea = !showArea"
+                  >
+                    面积
                   </button>
                 </div>
                 <div class="ag-ortho-stamp">
@@ -326,6 +347,8 @@ const locationName = computed(() => study.value?.locationName || '—')
 const RICE_TRIAL_ID = '42f22e1b-9b41-4398-9684-53dfd32ca765'
 const imagery = useRiceImagery(() => String(route.params.trialId || ''))
 const imageryEnabled = ref(true)
+const showLabels = ref(true)
+const showArea = ref(true)
 const imageryAvailable = computed(
   () => String(route.params.trialId || '') === RICE_TRIAL_ID && imagery.availableDates.value.length > 0
 )
@@ -706,13 +729,85 @@ const layout = computed(() => {
   return { shapes, blockBoxes, projectGeo }
 })
 
-/* ── OpenLayers COG 地图所需小区：以 STAC bbox 作为无 GeoKeys 影像的地理依据 ── */
+/* ── OpenLayers COG 地图所需小区：按 BrAPI 网格生成近似制图边界 ── */
+/**
+ * 按 BrAPI 网格中心距还原相邻小区的近似占用矩形。
+ * positionCoordinateX/Y 是实验网格坐标；同列/同行中心坐标的中位差就是 pitch，
+ * 避免把原始 COG 航带 footprint 或 STAC bbox 外扩余量当成小区边界。
+ */
+function plotGridDimensionsMeters(plots: Plot[]) {
+  const M_LAT = 110540
+  const lat0 = plots.reduce((sum, p) => sum + p.lat, 0) / Math.max(1, plots.length)
+  const M_LON = 111320 * Math.cos((lat0 * Math.PI) / 180)
+
+  function median(values: number[]) {
+    const sorted = values.filter(Number.isFinite).sort((a, b) => a - b)
+    if (!sorted.length) return 0
+    const mid = Math.floor(sorted.length / 2)
+    return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2
+  }
+
+  // 每个 block 单独量测：试验区内可能同时存在长形小区（P01-P09）和方形小区
+  // （P10-P51），不能用全局中位数把两者压成同一种尺寸。
+  const blocks = new Map<string, Plot[]>()
+  plots.forEach((p) => blocks.set(p.block, [...(blocks.get(p.block) || []), p]))
+  const dims = new Map<string, { widthM: number; heightM: number }>()
+
+  blocks.forEach((list) => {
+    // 网格坐标可能有跳号（如大小区 X=1/6/11），用坐标差而不是组序计算 pitch。
+    function pitch(
+      axis: 'gridX' | 'gridY',
+      coordinate: 'lat' | 'lon',
+      scale: number
+    ) {
+      const byCoordinate = new Map<number, Plot[]>()
+      for (const p of list) {
+        const key = p[axis]
+        byCoordinate.set(key, [...(byCoordinate.get(key) || []), p])
+      }
+      const groups = [...byCoordinate.entries()].sort(([a], [b]) => a - b)
+      const centers = groups.map(([, plotsInGroup]) =>
+        plotsInGroup.reduce((sum, p) => sum + p[coordinate], 0) / plotsInGroup.length
+      )
+      const samples: number[] = []
+      for (let i = 1; i < centers.length; i += 1) {
+        const delta = Math.abs(centers[i] - centers[i - 1]) * scale
+        if (delta > 0) samples.push(delta)
+      }
+      return median(samples)
+    }
+
+    const xLat = pitch('gridX', 'lat', M_LAT)
+    const yLat = pitch('gridY', 'lat', M_LAT)
+    const xLon = pitch('gridX', 'lon', M_LON)
+    const yLon = pitch('gridY', 'lon', M_LON)
+    // 地面矩形固定以经度方向为宽、纬度方向为高；网格 X/Y 仅用于判断哪个
+    // 坐标编号沿哪个地理轴变化，避免把网格编号顺序误当成宽高顺序。
+    const latPitch = Math.max(xLat, yLat)
+    const lonPitch = Math.max(xLon, yLon)
+
+    let widthM = lonPitch > 0 ? lonPitch : 2.2
+    let heightM = latPitch > 0 ? latPitch : 2.2
+
+    // 相邻中心距包含小区间田埂/间隙；制图矩形取 pitch 的 98%，避免边框重合。
+    // areaSqm 作为数据字段在详情/档案中展示，不用它把矩形放大到超过实测间距。
+    widthM *= 0.98
+    heightM *= 0.98
+    list.forEach((p) => dims.set(p.code, { widthM, heightM }))
+  })
+
+  return dims
+}
+
+const gridDimensions = computed(() => plotGridDimensionsMeters(dataset.value?.plots || []))
+
 const cogPlots = computed<RiceCogPlot[]>(() =>
   layout.value.shapes.map((shape) => {
     const p = shape.plot
     const item: StacItem | undefined = imageryHasDate.value
       ? imagery.stacItemOf(currentDate.value, p.code)
       : undefined
+    const dims = gridDimensions.value.get(p.code) ?? { widthM: 2.2, heightM: 2.2 }
     return {
       code: p.code,
       labelCode: shape.code,
@@ -725,6 +820,7 @@ const cogPlots = computed<RiceCogPlot[]>(() =>
       compact: shape.compact,
       fill: fillOf(p, shape.index),
       item,
+      ...dims,
     }
   })
 )

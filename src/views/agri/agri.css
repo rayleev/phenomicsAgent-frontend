@@ -431,6 +431,16 @@ table.ag-data tr.selected td { background: var(--celadon-pale); }
 .ag-oz-toggle.active {
   background: #3f6448; border-color: #3f6448; color: #f4f7ef;
 }
+.ag-oz-wide {
+  width: auto;
+  min-width: 34px;
+  padding: 0 7px;
+  white-space: nowrap;
+}
+.ag-oz-toggle:disabled {
+  opacity: .42;
+  cursor: not-allowed;
+}
 .ag-ortho-img-status {
   position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%);
   max-width: 70%;
