@@ -91,6 +91,7 @@
                   :layer-dimmed="activeLayer !== 'rgb'"
                   :show-labels="showLabels"
                   :show-area="showArea"
+                  :show-layer-values="showLayerValues && activeLayer !== 'rgb'"
                   @select="onPlotClick"
                   @status="onCogStatus"
                   @ready="onCogReady"
@@ -129,6 +130,16 @@
                     @click="showArea = !showArea"
                   >
                     面积
+                  </button>
+                  <button
+                    type="button"
+                    class="ag-oz-btn ag-oz-toggle ag-oz-wide"
+                    :class="{ active: showLabels && showLayerValues && activeLayer !== 'rgb' }"
+                    :disabled="!showLabels || activeLayer === 'rgb'"
+                    :title="activeLayer === 'rgb' ? '切换到性状图层后可显示当日数值' : '在每个小区显示当前性状当日数值'"
+                    @click="showLayerValues = !showLayerValues"
+                  >
+                    数值
                   </button>
                 </div>
                 <div class="ag-ortho-stamp">
@@ -307,7 +318,7 @@ import {
 import { useAgriContext } from '../../composables/useAgriContext'
 import { useRiceImagery, type StacItem } from '../../composables/useRiceImagery'
 import RiceCogMap, { type RiceCogPlot } from '../../components/agri/RiceCogMap.vue'
-import { cropMeta, fmtNum, traitColor } from './agriUtils'
+import { cropMeta, fmtNum, traitColor, traitRampMeta } from './agriUtils'
 
 type LayerKey = 'rgb' | TraitKey
 
@@ -349,6 +360,7 @@ const imagery = useRiceImagery(() => String(route.params.trialId || ''))
 const imageryEnabled = ref(true)
 const showLabels = ref(true)
 const showArea = ref(true)
+const showLayerValues = ref(false)
 const imageryAvailable = computed(
   () => String(route.params.trialId || '') === RICE_TRIAL_ID && imagery.availableDates.value.length > 0
 )
@@ -449,6 +461,13 @@ const layerHint = computed(() =>
     ? '示意正射底图'
     : `${layerMeta.value?.unit || ''} · ${layerMeta.value?.note || ''}`
 )
+
+/** 不同指标量级差异很大，标签按数据量级保留小数，避免长文本压盖小区。 */
+function formatLayerValue(value: number): string {
+  const abs = Math.abs(value)
+  const decimals = abs >= 100 ? 0 : abs >= 10 ? 1 : abs >= 1 ? 2 : 3
+  return value.toFixed(decimals)
+}
 const currentDate = computed(() => dataset.value?.dates[dateIdx.value] || '')
 // 供 Agent助手 限定在当前试验范围内回答
 const agentContext = computed(() => ({
@@ -535,15 +554,14 @@ const legend = computed(() => {
   const vals = layerValues.value
   const min = Math.min(...vals)
   const max = Math.max(...vals)
-  const stops = [0, 0.2, 0.4, 0.6, 0.8, 1]
-    .map((t) => traitColor(min + (max - min) * t, key, min, max))
-    .join(',')
+  const ramp = traitRampMeta(key)
+  const stops = ramp.stops.map(([t, color]) => `${color} ${Math.round(t * 100)}%`).join(',')
   const dec = max < 20 ? 1 : 0
   return {
     stops,
     min: min.toFixed(dec),
     max: max.toFixed(dec),
-    hint: `${layerMeta.value.unit} · ${layerMeta.value.note}`,
+    hint: `${layerMeta.value.unit || '数值'} · ${ramp.label}`,
   }
 })
 
@@ -808,10 +826,14 @@ const cogPlots = computed<RiceCogPlot[]>(() =>
       ? imagery.stacItemOf(currentDate.value, p.code)
       : undefined
     const dims = gridDimensions.value.get(p.code) ?? { widthM: 2.2, heightM: 2.2 }
+    const layerValue = activeLayer.value === 'rgb'
+      ? null
+      : p.series[activeLayer.value]?.[currentDate.value]
     return {
       code: p.code,
       labelCode: shape.code,
       areaText: shape.areaText,
+      layerValueText: Number.isFinite(layerValue) ? formatLayerValue(layerValue as number) : '',
       block: p.block,
       lon: p.lon,
       lat: p.lat,
@@ -910,6 +932,9 @@ const soilSubclassCount = computed(
 
 function setLayer(key: LayerKey) {
   activeLayer.value = key
+  // 进入性状图层默认打开数值，满足“颜色 + 具体值”的读图需求；
+  // 用户随后手动关闭后，切日期不会反复打扰。
+  if (key !== 'rgb') showLayerValues.value = true
 }
 
 function goRelated(kind: 'weather' | 'soil') {

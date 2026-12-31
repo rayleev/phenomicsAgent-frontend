@@ -1,4 +1,4 @@
-import { AGRI_TRAITS, type TraitKey } from '../../api/agri'
+import type { TraitKey } from '../../api/agri'
 
 export const CROP_META: Record<string, { cn: string; color: string; bg: string }> = {
   rice: { cn: '水稻', color: '#3f6448', bg: '#e5f0e3' },
@@ -41,46 +41,70 @@ export function lerpColor(a: string, b: string, t: number): string {
 
 type ColorStop = [number, string]
 
+export type TraitRampKind = 'sequential' | 'stress' | 'biomass'
+
+export interface TraitRamp {
+  kind: TraitRampKind
+  label: string
+  stops: ColorStop[]
+}
+
 /**
- * 农业专题图常用的低饱和、明度有序色带。
- * 色带只负责数据等级；影像可见性由地图图层 alpha 控制，避免深色填充盖住底图。
+ * 科研专题图色带：
+ * - 普通连续指标采用 ColorBrewer YlGnBu，明度单调、印刷和屏幕均较稳定；
+ * - 干旱/卷叶采用 ColorBrewer YlOrBr，深棕色只出现在高胁迫端；
+ * - 生物量采用感知均匀的 Viridis，避免红绿通道依赖。
  */
-const TRAIT_RAMPS: Record<string, ColorStop[]> = {
-  // 胁迫/卷叶：低=湿润绿，高=干旱棕红（直观的语义化顺序色带）
-  leafRoll: [
-    [0, '#2f7d6d'],
-    [0.35, '#8bbf79'],
-    [0.62, '#e6cf72'],
-    [1, '#b85c38'],
-  ],
-  // 水分：浅青到深蓝
-  water: [
-    [0, '#dff0f4'],
-    [0.45, '#75b7c8'],
-    [1, '#245a8d'],
-  ],
-  // 生物量：浅米到深紫，避免与植被底图同色
-  agb: [
-    [0, '#f2eaf4'],
-    [0.48, '#b38ac1'],
-    [1, '#5b2a6f'],
-  ],
-  // 密度：浅黄到棕褐
-  density: [
-    [0, '#f6efd9'],
-    [0.5, '#d3ae61'],
-    [1, '#7c4a21'],
-  ],
-  waterArea: [
-    [0, '#e1f3ef'],
-    [0.48, '#58b7a7'],
-    [1, '#176b62'],
-  ],
-  waterTotal: [
-    [0, '#e8edf8'],
-    [0.5, '#8498d4'],
-    [1, '#34498f'],
-  ],
+const SCIENTIFIC_RAMPS: Record<TraitRampKind, TraitRamp> = {
+  sequential: {
+    kind: 'sequential',
+    label: 'YlGnBu 顺序色带 · 低值浅、高值深',
+    stops: [
+      [0, '#ffffd9'],
+      [0.18, '#edf8b1'],
+      [0.38, '#c7e9b4'],
+      [0.58, '#7fcdbb'],
+      [0.78, '#41b6c4'],
+      [1, '#225ea8'],
+    ],
+  },
+  stress: {
+    kind: 'stress',
+    label: 'YlOrBr 胁迫色带 · 低胁迫浅黄、高胁迫深棕',
+    stops: [
+      [0, '#ffffd4'],
+      [0.2, '#fee391'],
+      [0.45, '#fec44f'],
+      [0.68, '#fe9929'],
+      [0.85, '#d95f0e'],
+      [1, '#7f2704'],
+    ],
+  },
+  biomass: {
+    kind: 'biomass',
+    label: 'Viridis 感知均匀色带 · 色盲友好',
+    stops: [
+      [0, '#440154'],
+      [0.25, '#3b528b'],
+      [0.5, '#21918c'],
+      [0.75, '#5ec962'],
+      [1, '#fde725'],
+    ],
+  },
+}
+
+const TRAIT_RAMP_BY_KEY: Record<string, TraitRampKind> = {
+  leafRoll: 'stress',
+  biomass: 'biomass',
+  agb: 'biomass',
+  density: 'sequential',
+  water: 'sequential',
+  waterArea: 'sequential',
+  waterTotal: 'sequential',
+}
+
+export function traitRampMeta(key: TraitKey): TraitRamp {
+  return SCIENTIFIC_RAMPS[TRAIT_RAMP_BY_KEY[key] || 'sequential']
 }
 
 function rampColor(stops: ColorStop[], t: number): string {
@@ -98,8 +122,5 @@ function rampColor(stops: ColorStop[], t: number): string {
 /** 性状配色：按全图当前日期的 min/max 归一化。 */
 export function traitColor(value: number, key: TraitKey, min: number, max: number): string {
   const t = Math.min(1, Math.max(0, (value - min) / (max - min || 1)))
-  const ramp = TRAIT_RAMPS[key]
-  if (ramp) return rampColor(ramp, t)
-  // 未知性状按其动态配色收深，避免多性状共用同一绿色
-  return lerpColor('#eef2e6', AGRI_TRAITS.find((m) => m.key === key)?.color || '#6fa37a', t)
+  return rampColor(traitRampMeta(key).stops, t)
 }

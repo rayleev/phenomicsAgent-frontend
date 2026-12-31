@@ -33,6 +33,7 @@ export interface RiceCogPlot {
   compact: boolean
   widthM: number
   heightM: number
+  layerValueText?: string
 }
 
 const props = withDefaults(defineProps<{
@@ -43,9 +44,11 @@ const props = withDefaults(defineProps<{
   layerDimmed: boolean
   showLabels?: boolean
   showArea?: boolean
+  showLayerValues?: boolean
 }>(), {
   showLabels: true,
   showArea: true,
+  showLayerValues: false,
 })
 
 const emit = defineEmits<{
@@ -103,36 +106,56 @@ function hexToRgba(hex: string, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`
 }
 
+function isDarkHex(hex: string): boolean {
+  const value = hex.replace('#', '')
+  if (value.length !== 6) return false
+  const channels = [0, 2, 4].map((i) => Number.parseInt(value.slice(i, i + 2), 16) / 255)
+  const linear = channels.map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+  return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2] < 0.34
+}
+
 function plotStyle(feature: Feature): Style {
   const plot = feature.get('plot') as RiceCogPlot
   const selected = !!plot.selected
-  const fillAlpha = props.layerDimmed ? 0.66 : props.imageryEnabled ? 0.2 : 0.32
+  // 专题模式需要让顺序色带承担读图作用；RGB 模式则保留更多无人机纹理。
+  const fillAlpha = props.layerDimmed
+    ? (props.imageryEnabled ? 0.78 : 0.86)
+    : props.imageryEnabled ? 0.2 : 0.32
   const showText = props.showLabels && plot.showLabel
   const zoom = map?.getView().getZoom() ?? 0
+  const hasLayerValue = props.showLayerValues && !!plot.layerValueText
   // 全览 42 个密集小小区时只保留编号；选中或放大到地块级再显示面积，
   // 避免所有面积文本同时压盖。
   const showCompactArea = props.showArea && plot.compact && (plot.selected || zoom >= 22)
   const showFullArea = props.showArea && !plot.compact
   const compactArea = plot.areaText.replace(/[()]/g, '')
-  const label = showFullArea && plot.areaText
-    ? `${plot.labelCode} ${plot.areaText}`
-    : showCompactArea && plot.areaText
-      ? `${plot.labelCode}\n${compactArea}`
-      : plot.labelCode
+  const lines = [plot.labelCode]
+  if (hasLayerValue) lines.push(plot.layerValueText!)
+  if (showFullArea && plot.areaText) lines.push(plot.areaText)
+  if (showCompactArea && plot.areaText) lines.push(compactArea)
+  const label = lines.join('\n')
+  const isDenseValue = hasLayerValue && plot.compact
+  const useLightText = isDarkHex(plot.fill)
   return new Style({
     fill: new Fill({ color: hexToRgba(plot.fill, fillAlpha) }),
     stroke: new Stroke({
-      color: selected ? '#172033' : 'rgba(255,255,255,0.9)',
-      width: selected ? 2.6 : 1.15,
+      color: selected ? '#172033' : 'rgba(255,255,255,0.92)',
+      width: selected ? 2.6 : 1.05,
     }),
     text: showText ? new Text({
       text: label,
-      font: plot.compact
-        ? '700 10px ui-monospace, SFMono-Regular, Menlo, monospace'
-        : '700 9px ui-monospace, SFMono-Regular, Menlo, monospace',
-      fill: new Fill({ color: '#17230f' }),
-      stroke: new Stroke({ color: 'rgba(255,255,255,0.94)', width: 3.2 }),
+      font: isDenseValue
+        ? '700 9px ui-monospace, SFMono-Regular, Menlo, monospace'
+        : plot.compact
+          ? '700 10px ui-monospace, SFMono-Regular, Menlo, monospace'
+          : '700 9px ui-monospace, SFMono-Regular, Menlo, monospace',
+      fill: new Fill({ color: useLightText ? '#ffffff' : '#102033' }),
+      stroke: new Stroke({
+        color: useLightText ? 'rgba(7,18,34,0.62)' : 'rgba(255,255,255,0.96)',
+        width: 3.4,
+      }),
       overflow: true,
+      textAlign: 'center',
     }) : undefined,
   })
 }
@@ -245,7 +268,7 @@ function rebuildImagery() {
     })
     const layer = new WebGLTileLayer({
       source,
-      opacity: props.layerDimmed ? 0.72 : 0.96,
+      opacity: props.layerDimmed ? 0.56 : 0.96,
       zIndex: 1,
       extent: clipExtent,
     })
@@ -382,11 +405,12 @@ watch(
     props.layerDimmed,
     props.showLabels,
     props.showArea,
-    props.plots.map((p) => `${p.code}:${p.selected}:${p.fill}:${p.showLabel}:${p.compact}:${p.widthM}:${p.heightM}`).join('|'),
+    props.showLayerValues,
+    props.plots.map((p) => `${p.code}:${p.selected}:${p.fill}:${p.showLabel}:${p.compact}:${p.widthM}:${p.heightM}:${p.layerValueText || ''}`).join('|'),
   ],
   () => {
     refreshFeatures()
-    for (const entry of imageLayers) entry.layer.setOpacity(props.layerDimmed ? 0.72 : 0.96)
+    for (const entry of imageLayers) entry.layer.setOpacity(props.layerDimmed ? 0.56 : 0.96)
   }
 )
 

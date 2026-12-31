@@ -491,8 +491,17 @@ table.ag-data tr.selected td { background: var(--celadon-pale); }
 .ag-ortho-legend { flex: 1; min-width: 200px; }
 .ag-ortho-legend-bar { height: 8px; border-radius: 4px; border: 1px solid rgba(26, 26, 46, .08); }
 .ag-ortho-legend-row {
-  display: flex; justify-content: space-between; gap: 10px;
+  display: flex; justify-content: space-between; align-items: baseline; gap: 10px;
   font-size: 9.5px; color: var(--ag-faint); font-family: var(--mono); margin-top: 4px;
+}
+.ag-ortho-legend-row span:nth-child(2) {
+  flex: 1;
+  text-align: center;
+  font-family: inherit;
+  letter-spacing: .01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .ag-ortho-legend-note { font-size: 10px; color: var(--ag-faint); line-height: 1.6; }
 .ag-ortho-hint { font-size: 10px; color: var(--ag-faint); line-height: 1.6; max-width: 240px; }
